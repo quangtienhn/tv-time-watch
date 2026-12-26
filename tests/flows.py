@@ -1,0 +1,242 @@
+"""Test configuration, pairing, lifecycle and access control with local HA Core."""
+
+import asyncio
+import importlib.metadata
+import ssl
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from aiohttp.test_utils import TestClient, TestServer
+from core import TEMP, core, guard, headers
+from custom_components.youtube_guard import client
+from custom_components.youtube_guard.const import CONF_SIDEBAR, DOMAIN, PANEL
+from homeassistant import loader
+from homeassistant.components import frontend
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.helpers import translation
+
+HOST = "192.168.50.42"
+checks = []
+
+
+def check(condition, name):
+    if not condition:
+        raise AssertionError(name)
+    checks.append(name)
+    print("OK", name, flush=True)
+
+
+def sample():
+    return {
+        "instance": "a"*24, "version": 7, "enabled": True, "locked": False, "lock_reason": None, "ready": True,
+        "degraded": False, "tracking": False, "calendar": True, "recovered": False, "show_remaining": True,
+        "daily_quota_seconds": 3600, "session_limit_seconds": 1800, "extra_step_seconds": 600,
+        "reset_minute": 0, "used_seconds_today": 100, "session_used_seconds": 30, "remaining_seconds": 3500,
+        "session_remaining_seconds": 1770, "available_seconds": 1770, "extra_seconds": 0, "manual_lock": False,
+        "background": "mountains", "message": "Take a break", "last_reset_date": "2026-11-28",
+    }
+
+
+def panels(hass, admin):
+    results = []
+    connection = SimpleNamespace(user=SimpleNamespace(is_admin=admin), hass=hass, send_message=results.append)
+    hass.data.setdefault(frontend.DATA_PANELS_CONFIG, {})
+    frontend.websocket_get_panels(hass, connection, {"id": 1, "type": "get_panels"})
+    return results[0]["result"]
+
+
+async def unload_with_waiter(hass, entry, http, url, admin, req):
+    """Hold one slot until both an actual POST and the unload are waiting."""
+    waiting = asyncio.Event()
+
+    class ObservedLock(asyncio.Lock):
+        async def acquire(self):
+            if self.locked():
+                waiting.set()
+            return await super().acquire()
+
+    runtime = entry.runtime_data
+    runtime.lock = ObservedLock()
+    before = req.call_count
+    async with asyncio.timeout(5):
+        async with runtime.lock:
+            body = {"instance":"a"*24, "version":7, "op":"grant", "value":60}
+            write = asyncio.create_task(http.post(url, headers=admin, json=body))
+            await waiting.wait()
+            waiting.clear()
+            unloading = asyncio.create_task(hass.config_entries.async_unload(entry.entry_id))
+            await waiting.wait()
+        response = await write
+        assert await unloading
+        check(response.status == 404 and req.call_count == before, "unload discards queued write before TV contact")
+
+
+async def run():
+    print("Core",importlib.metadata.version('homeassistant'))
+    for ip in (HOST, "172.16.0.1", "172.31.255.254", "10.0.0.1"):
+        assert client.address(ip) == ip
+    for ip in (None, 123, True, "127.0.0.1", "::1", "localhost", "10.0.0.1:17822", "http://10.0.0.1",
+               "169.254.1.1", "172.32.0.1", "1.1.1.1", "0.0.0.0", "192.168.1.500", "::ffff:10.0.0.1"):
+        try:
+            client.address(ip)
+        except ValueError:
+            continue
+        raise AssertionError("unrestricted host")
+    check(True, "RFC1918 only, four valid and thirteen invalid hosts")
+    cleaned = client._status({**sample(), "unexpected": True, "pin": {}, "access": False})
+    check(cleaned == sample(), "status projects only the public monitor fields")
+    for invalid in ({"locked": 1}, {"version": 0}, {"message": "🌱"*61}, {"last_reset_date":"2026-11-31"},
+                    {"session_used_seconds":float("nan")}, {"instance":""}, {"lock_reason":"other"}):
+        try:
+            client._status({**sample(), **invalid})
+        except ValueError:
+            continue
+        raise AssertionError("invalid status accepted")
+    check(True, "invalid and out-of-range TV fields refused")
+    f = TEMP/"flow"
+    f.mkdir()
+    async with core(f) as hass:
+        ce = hass.config_entries
+        await guard.async_setup(hass, {})
+        routes = hass.data[DOMAIN]
+        async with TestClient(TestServer(hass.http.app,host="127.0.0.1")) as http:
+            url = "/api/youtube_guard"
+            admin, user = await headers(hass,True), await headers(hass,False)
+            base = "/api/config/config_entries/"
+            available = await http.get(base + "flow_handlers", headers=admin)
+            check(DOMAIN in await available.json(), "unfiltered HTTP flow list includes YGuard")
+            descriptions = await loader.async_get_integration_descriptions(hass)
+            item = descriptions["custom"]["integration"][DOMAIN]
+            check(item["name"] == "YGuard" and item["config_flow"] and item["single_config_entry"] and
+                  item["integration_type"] == "device", "Add Integration metadata: YGuard, one device flow")
+            for language, label in (("en","Show YGuard in the sidebar"), ("vi","Hiện YGuard trên thanh bên")):
+                options_text = await translation.async_get_translations(hass, language, "options", [DOMAIN])
+                setup_text = await translation.async_get_translations(hass, language, "config", [DOMAIN])
+                check(options_text.get(f"component.{DOMAIN}.options.step.init.data.{CONF_SIDEBAR}") == label and
+                      f"component.{DOMAIN}.config.error.tls_error" in setup_text, f"Core loads {language} config/options labels")
+            denied = await http.post(base + "flow", headers=user, json={"handler":DOMAIN})
+            check(denied.status in (401,403), "non-admin cannot start setup")
+            check((await http.get(url,headers=admin)).status == 404, "inactive route has no entry")
+            response = await http.post(base + "flow", headers=admin, json={"handler":DOMAIN})
+            flow = await response.json()
+            check(flow["type"]=="form" and flow["step_id"]=="user" and
+                  [field["name"] for field in flow["data_schema"]] == ["host"], "admin gets only the TV address field")
+            async def submit(host):
+                return await ce.flow.async_configure(flow["flow_id"],{ "host":host })
+            check((await submit("8.8.8.8"))["errors"]=={"host":"invalid_host"}, "private LAN validation in flow")
+            check((await submit(HOST))["errors"]=={"base":"missing_files"}, "missing pairing guidance")
+            pair=f/DOMAIN
+            pair.mkdir(mode=0o700)
+            (pair/"ha.key").mkdir()
+            for name in ("ca.pem", "ha.pem"):
+                (pair/name).write_text("not PEM")
+                (pair/name).chmod(0o600)
+            check((await submit(HOST))["errors"]=={"base":"unsafe_files"}, "non-regular private key refused")
+            # Preserve the negative fixture and use a separate test directory for bad PEM.
+            pair.rename(f/"unsafe-pair")
+            pair.mkdir(mode=0o700)
+            for name in ("ca.pem","ha.pem","ha.key"):
+                (pair/name).write_text("not PEM")
+                (pair/name).chmod(0o600)
+            check((await submit(HOST))["errors"]=={"base":"invalid_files"}, "bad PEM rejected")
+            with patch.object(client,"_context",return_value=object()), patch.object(client.Client,"request",side_effect=ssl.SSLError()):
+                check((await submit(HOST))["errors"]=={"base":"tls_error"}, "TLS error translation")
+            with patch.object(client,"_context",return_value=object()), patch.object(client.Client,"request",side_effect=ConnectionRefusedError()):
+                check((await submit(HOST))["errors"]=={"base":"cannot_connect"}, "offline setup refused")
+            with patch.object(client,"_context",return_value=object()), patch.object(client.Client,"request",return_value=(200,sample())) as req:
+                result=await submit(HOST)
+                entry=result["result"]
+                await hass.async_block_till_done()
+                check(entry.state==ConfigEntryState.LOADED and req.call_count==2,"validate then activate via read-only status")
+                check(dict(entry.data)=={"host":HOST} and dict(entry.options)=={CONF_SIDEBAR:True},"minimal entry, visible by default")
+                def panel():
+                    return hass.data[frontend.DATA_PANELS][PANEL].to_response()
+                check(panel()["title"]=="YGuard" and panel()["require_admin"] and panel()["show_in_sidebar"],"admin sidebar registration")
+                check(PANEL in panels(hass, True) and PANEL not in panels(hass, False), "frontend filters non-admin panel list")
+                options_url = base + "options/flow"
+                denied = await http.post(options_url, headers=user, json={"handler":entry.entry_id})
+                check(denied.status in (401,403), "non-admin cannot start options flow")
+                check((await ce.flow.async_init(DOMAIN,context={"source":"user"}))["type"]=="abort","second setup refused")
+                check((await http.get(url)).status==401 and (await http.get(url,headers=user)).status==403 and
+                      (await http.post(url,headers=user,json={})).status==403,"anonymous and member denied")
+                check((await http.get(guard.MODULE)).status==200,"static module without credentials")
+                sent = req.call_count
+                for body in ([], {}, {"op":"reset_pin", "value":"bad"}, {"op":"lock", "instance":"a"*24,
+                             "version":7,"extra":True}, {"op":"grant", "instance":"a"*24,"version":7,"value":False}):
+                    assert (await http.post(url,headers=admin,json=body)).status==400
+                assert (await http.post(url,headers=admin,data=b"x"*4097)).status==400
+                check(req.call_count==sent, "invalid bodies rejected before TV contact")
+                before=len(list(hass.http.app.router.routes()))
+                for index, visible in enumerate([False,True,False]):
+                    options=await ce.options.async_init(entry.entry_id)
+                    if index == 0:
+                        denied = await http.post(options_url + "/" + options["flow_id"], headers=user,
+                                                 json={CONF_SIDEBAR: False})
+                        check(denied.status in (401,403) and entry.options[CONF_SIDEBAR], "non-admin cannot submit sidebar option")
+                    check(options["step_id"]=="init" and options["data_schema"]({})[CONF_SIDEBAR] is not visible,
+                          f"options default before setting {visible}")
+                    active=routes.active
+                    await ce.options.async_configure(options["flow_id"],{CONF_SIDEBAR:visible})
+                    await hass.async_block_till_done()
+                    check(entry.options[CONF_SIDEBAR]==visible and panel()["show_in_sidebar"]==visible and
+                          panel()["require_admin"] and panel()["title"]==("YGuard" if visible else None) and
+                          routes.active is active and (await http.get(url,headers=admin)).status==200,
+                          f"sidebar {visible}, live API and panel preserved")
+                check(await ce.async_reload(entry.entry_id) and not panel()["show_in_sidebar"],"reload keeps hidden preference")
+                check(PANEL in panels(hass,True) and PANEL not in panels(hass,False) and
+                      not panels(hass,True)[PANEL]["show_in_sidebar"], "hidden panel remains routable for admins")
+                await guard.async_setup(hass,{DOMAIN:{"host":"192.168.10.2"}})
+                await hass.async_block_till_done()
+                check(len(ce.async_entries(DOMAIN))==1 and entry.data["host"]==HOST,"existing entry takes precedence over YAML")
+                reconf=await ce.flow.async_init(DOMAIN,context={"source":"reconfigure","entry_id":entry.entry_id})
+                response=await ce.flow.async_configure(reconf["flow_id"],{"host":"10.1.2.3"})
+                await hass.async_block_till_done()
+                check(response["type"]=="abort" and routes.active.client.host=="10.1.2.3" and not panel()["show_in_sidebar"],"reconfigure address without losing options")
+                active=routes.active
+                reconf=await ce.flow.async_init(DOMAIN,context={"source":"reconfigure","entry_id":entry.entry_id})
+                with patch.object(client.Client,"request",side_effect=ssl.SSLError()):
+                    response=await ce.flow.async_configure(reconf["flow_id"],{"host":"10.1.2.4"})
+                check(response["errors"]=={"base":"tls_error"} and routes.active is active and
+                      entry.data["host"]=="10.1.2.3", "failed reconfigure preserves original runtime")
+                await ce.flow.async_configure(reconf["flow_id"],{"host":"10.1.2.3"})
+                await hass.async_block_till_done()
+                check(routes.active is not active and not panel()["show_in_sidebar"], "same-host reconfigure reloads pairing")
+                check(await ce.async_unload(entry.entry_id) and not frontend.async_panel_exists(hass,PANEL) and
+                      routes.active is None and not hasattr(entry,'runtime_data') and not entry.update_listeners,
+                      "unload drops panel, runtime, client and listeners")
+                check((await http.get(url,headers=admin)).status==404 and (await http.get(guard.MODULE)).status==404,
+                      "both routes inactive after unload")
+                check(await ce.async_setup(entry.entry_id) and len(list(hass.http.app.router.routes()))==before and
+                      len(entry.update_listeners)==1 and len(hass.data[frontend.DATA_PANELS])==1,"reload without duplicate panel, routes or listener")
+                await unload_with_waiter(hass, entry, http, url, admin, req)
+    async with core(f) as hass:
+        await guard.async_setup(hass, {})
+        entry, = hass.config_entries.async_entries(DOMAIN)
+        with patch.object(client,"_context",return_value=object()), patch.object(client.Client,"request",return_value=(200,sample())):
+            await hass.config_entries.async_setup(entry.entry_id)
+            check(entry.data["host"]=="10.1.2.3" and entry.options[CONF_SIDEBAR] is False and
+                  not panels(hass,True)[PANEL]["show_in_sidebar"], "stored host and hidden preference survive a new Core instance")
+            await hass.config_entries.async_unload(entry.entry_id)
+    import_dir = TEMP/"legacy"
+    import_dir.mkdir()
+    async with core(import_dir) as hass:
+        legacy = {DOMAIN: {"host": HOST}}
+        ce = hass.config_entries
+        await guard.async_setup(hass, legacy)
+        await hass.async_block_till_done()
+        entry, = ce.async_entries(DOMAIN)
+        check(entry.source == "import" and entry.state == ConfigEntryState.SETUP_RETRY and not frontend.async_panel_exists(hass,PANEL),
+              "offline YAML import stays pending, never exposes a broken panel")
+        with patch.object(client,"_context",return_value=object()), patch.object(client.Client,"request",return_value=(200,sample())):
+            await ce.async_reload(entry.entry_id)
+            await guard.async_setup(hass,legacy)
+            await hass.async_block_till_done()
+            check(entry.state==ConfigEntryState.LOADED and len(ce.async_entries(DOMAIN))==1 and entry.data["host"]==HOST,
+                  "YAML retry imports exactly one entry without writing files")
+            check(not (import_dir/DOMAIN).exists() and legacy=={DOMAIN:{"host":HOST}},"migration leaves storage and YAML unchanged")
+            await ce.async_unload(entry.entry_id)
+    print("PASS",len(checks))
+
+
+if __name__ == "__main__":
+    asyncio.run(run())

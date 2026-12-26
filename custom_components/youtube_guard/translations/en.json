@@ -1,0 +1,45 @@
+{
+  "title": "YGuard",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect YGuard",
+        "description": "Enter the TV’s private IPv4 address. Using a trusted file transfer, place the paired client files ca.pem, ha.pem and ha.key in youtube_guard/ beside configuration.yaml. Keep ha.key readable only by Home Assistant. Turn on the TV and submit to verify the connection. Never paste keys or a PIN here.",
+        "data": {"host": "TV IPv4 address"}
+      },
+      "reconfigure": {
+        "title": "Verify the TV connection",
+        "description": "The address must match the TV certificate. Back up existing files before replacing a pairing. Submit to verify the three client files in youtube_guard/ and reload YGuard.",
+        "data": {"host": "TV IPv4 address"}
+      }
+    },
+    "error": {
+      "invalid_host": "Enter a private LAN IPv4 address without a scheme or port.",
+      "missing_files": "Place ca.pem, ha.pem and ha.key in the youtube_guard folder beside configuration.yaml, then retry.",
+      "unsafe_files": "Use a private directory with regular files and an owner-only key. Links are not supported.",
+      "invalid_files": "Home Assistant could not load the client certificate, key or CA. Verify the pairing and permissions.",
+      "tls_error": "The paired connection failed. Check the TV address, certificates and clocks on both devices.",
+      "cannot_connect": "Cannot reach the monitor. Turn on the TV, wait for YGuard to start, then retry.",
+      "invalid_response": "The device did not return a compatible YGuard status."
+    },
+    "abort": {
+      "already_configured": "YGuard is already configured. Use Reconfigure to change the address.",
+      "already_in_progress": "YGuard setup is already in progress.",
+      "invalid_host": "The legacy configuration needs a private IPv4 address.",
+      "reconfigure_successful": "The TV connection has been verified."
+    }
+  },
+  "options": {"step": {"init": {
+    "title": "YGuard navigation",
+    "description": "Hiding the shortcut keeps the TV limits and connection active. Administrators can still open /youtube-guard.",
+    "data": {"show_in_sidebar": "Show YGuard in the sidebar"}
+  }}},
+  "exceptions": {
+    "missing_files": {"message": "The YGuard client files are missing. Restore the pairing in youtube_guard/ and retry."},
+    "unsafe_files": {"message": "Check the permissions and file types in the YGuard pairing folder."},
+    "invalid_files": {"message": "Cannot load the YGuard pairing. Check the files and permissions."},
+    "tls_error": {"message": "YGuard certificate validation failed. Check the TV IP, pairing and clocks."},
+    "cannot_connect": {"message": "YGuard cannot reach the TV. Home Assistant will retry."},
+    "invalid_response": {"message": "The TV did not return a compatible YGuard status."}
+  }
+}

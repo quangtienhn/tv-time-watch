@@ -1,0 +1,45 @@
+{
+  "title": "YGuard",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Kết nối YGuard",
+        "description": "Nhập địa chỉ IPv4 nội bộ của TV. Dùng kênh truyền tệp bảo mật để đặt ca.pem, ha.pem và ha.key của cặp đã ghép vào thư mục youtube_guard/ cạnh configuration.yaml. Chỉ cho tài khoản chạy Home Assistant đọc ha.key. Bật TV rồi gửi để kiểm tra. Không nhập khóa hay PIN tại đây.",
+        "data": {"host": "Địa chỉ IPv4 của TV"}
+      },
+      "reconfigure": {
+        "title": "Kiểm tra lại kết nối TV",
+        "description": "Địa chỉ phải khớp chứng chỉ TV. Sao lưu các tệp hiện có trước khi thay cặp. Gửi để kiểm tra ba tệp trong youtube_guard/ và tải lại YGuard.",
+        "data": {"host": "Địa chỉ IPv4 của TV"}
+      }
+    },
+    "error": {
+      "invalid_host": "Nhập địa chỉ IPv4 nội bộ, không kèm giao thức hoặc cổng.",
+      "missing_files": "Đặt ca.pem, ha.pem và ha.key vào thư mục youtube_guard cạnh configuration.yaml rồi thử lại.",
+      "unsafe_files": "Dùng thư mục riêng và tệp thường. Chỉ chủ sở hữu được đọc khóa. Không dùng liên kết.",
+      "invalid_files": "Không đọc được chứng chỉ, khóa hoặc CA. Kiểm tra cặp ghép và quyền truy cập.",
+      "tls_error": "Xác thực thất bại. Kiểm tra IP của TV, chứng chỉ và giờ trên cả hai thiết bị.",
+      "cannot_connect": "Chưa kết nối được. Bật TV, chờ bộ theo dõi khởi chạy rồi thử lại.",
+      "invalid_response": "Thiết bị không trả về trạng thái YGuard hợp lệ."
+    },
+    "abort": {
+      "already_configured": "YGuard đã được cài đặt. Chọn Cấu hình lại để thay địa chỉ.",
+      "already_in_progress": "Đang thiết lập YGuard ở một cửa sổ khác.",
+      "invalid_host": "Cần địa chỉ IPv4 nội bộ trong cấu hình cũ.",
+      "reconfigure_successful": "Đã xác minh kết nối TV."
+    }
+  },
+  "options": {"step": {"init": {
+    "title": "Điều hướng YGuard",
+    "description": "Ẩn lối tắt vẫn giữ kết nối và giới hạn trên TV. Quản trị viên có thể mở /youtube-guard.",
+    "data": {"show_in_sidebar": "Hiện YGuard trên thanh bên"}
+  }}},
+  "exceptions": {
+    "missing_files": {"message": "Thiếu tệp ghép cặp YGuard. Khôi phục bộ tệp trong youtube_guard/ rồi thử lại."},
+    "unsafe_files": {"message": "Kiểm tra quyền và loại tệp trong thư mục ghép cặp YGuard."},
+    "invalid_files": {"message": "Không đọc được cặp YGuard. Kiểm tra tệp và quyền truy cập."},
+    "tls_error": {"message": "Xác thực chứng chỉ thất bại. Kiểm tra IP, cặp ghép và giờ trên hai thiết bị."},
+    "cannot_connect": {"message": "YGuard chưa kết nối được TV. Home Assistant sẽ thử lại."},
+    "invalid_response": {"message": "TV không trả về trạng thái YGuard hợp lệ."}
+  }
+}

@@ -1,0 +1,44 @@
+name: Draft YGuard release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+  release:
+    needs: check
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Verify tag and package
+        run: |
+          VERSION=$(python -c 'import json; print(json.load(open("custom_components/youtube_guard/manifest.json"))["version"])')
+          test "$GITHUB_REF_NAME" = "v$VERSION"
+          python -B tools/release.py
+          python -B tests/package.py
+      - name: Attach files to an unpublished draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=${GITHUB_REF_NAME#v}
+          gh release create "$GITHUB_REF_NAME" \
+            --draft \
+            --verify-tag \
+            --title "YGuard $VERSION" \
+            --notes-file CHANGELOG.md \
+            "dist/$VERSION/yguard-$VERSION.zip" \
+            "dist/$VERSION/yguard-$VERSION-repository.zip" \
+            "dist/$VERSION/SHA256SUMS"

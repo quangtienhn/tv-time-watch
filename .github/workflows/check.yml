@@ -1,0 +1,40 @@
+name: Validate YGuard
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install Home Assistant Core for isolated tests
+        run: python -m pip install "homeassistant==2026.10.4" "idna==3.20" "ruff==0.17.8"
+      - name: Check integration config flow and migration
+        run: python -B tests/flows.py
+      - name: Check release packages and sensitive files
+        run: |
+          python -B tools/release.py
+          python -B tools/release.py --verify
+          python -B tests/package.py
+      - name: Parse and lint sources
+        run: |
+          node --check custom_components/youtube_guard/panel.js
+          node --check tests/panel.js
+          python -B -m ruff check --no-cache custom_components tests tools
