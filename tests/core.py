@@ -16,13 +16,14 @@ for env in ("TMPDIR", "TEMP", "TMP", "XDG_CACHE_HOME", "PYTHONPYCACHEPREFIX"):
     os.environ[env] = str(TEMP)
 tempfile.tempdir = str(TEMP)
 
-from custom_components import youtube_guard as guard
 from homeassistant import auth, config_entries, loader
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 from homeassistant.components.config import config_entries as config_views
 from homeassistant.components.http import HomeAssistantHTTP
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry, frame, translation
+
+from custom_components import youtube_guard as guard
 
 
 async def headers(hass, admin):
