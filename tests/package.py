@@ -53,13 +53,14 @@ def main():
     runtime = contents(actual[f"yguard-{version}.zip"])
     repo = contents(actual[f"yguard-{version}-repository.zip"])
     prefix = "custom_components/youtube_guard/"
-    assert len(runtime)==14 and all(n.startswith(prefix) for n in runtime)
+    assert len(runtime)==15 and all(n.startswith(prefix) for n in runtime)
     assert {n:b for n,b in repo.items() if n.startswith("custom_components/")} == runtime
     assert {p.name for p in (ROOT/"custom_components").iterdir() if p.is_dir() and p.name != "__pycache__"} == {"youtube_guard"}
     tree = {p.relative_to(ROOT).as_posix() for p in (ROOT/prefix).rglob("*") if p.is_file() and "__pycache__" not in p.parts}
     assert tree == runtime.keys(), "unexpected file or missing runtime dependency"
     assert {"hacs.json", "README.md", "MIGRATION.md", "SECURITY.md", "TEST-REPORT.md", "RELEASE-CHECKLIST.md",
-            "CHANGELOG.md", "LICENSE", "artwork/icon.svg", "artwork/wordmark.svg", "tools/release.py",
+             "CHANGELOG.md", "YGUARD-CERTIFICATE-SETUP-REDESIGN-REPORT.md", "LICENSE",
+             "artwork/icon.svg", "artwork/wordmark.svg", "tools/release.py",
             ".github/workflows/check.yml", ".github/workflows/release.yml"} <= repo.keys()
     for name, data in repo.items():
         if name.endswith(".md"):

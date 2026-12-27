@@ -10,7 +10,7 @@ from datetime import date
 from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 
-from .const import PORT
+from .const import PAIR_PORT, PORT
 
 _LAN = tuple(IPv4Network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 _FLAGS = {"enabled", "locked", "ready", "degraded", "tracking", "calendar", "recovered", "show_remaining"}
@@ -122,11 +122,15 @@ def _status(data):
     return {**result, "manual_lock": data["manual_lock"], "last_reset_date": last_reset}
 
 
+def check_directory(folder: Path) -> None:
+    directory = folder.lstat()
+    if not stat.S_ISDIR(directory.st_mode) or (os.name == "posix" and directory.st_mode & 0o022):
+        raise PairingError("unsafe_files")
+
+
 def _context(folder: Path) -> ssl.SSLContext:
     try:
-        directory = folder.lstat()
-        if not stat.S_ISDIR(directory.st_mode) or (os.name == "posix" and directory.st_mode & 0o022):
-            raise PairingError("unsafe_files")
+        check_directory(folder)
         for name in ("ca.pem", "ha.pem", "ha.key"):
             file = (folder / name).lstat()
             if not stat.S_ISREG(file.st_mode) or file.st_nlink != 1 or not 0 < file.st_size <= 32768:
@@ -146,17 +150,22 @@ def _context(folder: Path) -> ssl.SSLContext:
 
 
 class Client:
-    def __init__(self, host, directory):
+    def __init__(self, host, directory, *, pairing=False):
         self.host = address(host)
         self.context = _context(Path(directory))
+        self.port = PAIR_PORT if pairing else PORT
 
     def _connection(self):
-        return http.client.HTTPSConnection(self.host, PORT, timeout=5, context=self.context)
+        return http.client.HTTPSConnection(self.host, self.port, timeout=5, context=self.context)
 
-    def request(self, command=None):
+    def request(self, command=None, *, confirm=False):
         conn = self._connection()
         try:
-            if command is None:
+            if confirm:
+                if self.port != PAIR_PORT or command is not None:
+                    raise ValueError("invalid_request")
+                conn.request('POST', '/pairing/confirm', b'{}', {'Content-Type': 'application/json'})
+            elif command is None:
                 conn.request('GET', '/status')
             else:
                 payload = json.dumps(command, separators=(',', ':')).encode()
@@ -175,10 +184,10 @@ class Client:
             conn.close()
 
 
-def connect(host, directory):
+def connect(host, directory, *, pairing=False):
     """Check the paired endpoint via a read-only request before activation."""
     try:
-        client = Client(host, directory)
+        client = Client(host, directory, pairing=pairing)
         code, _ = client.request()
         if code != 200:
             raise PairingError("invalid_response")

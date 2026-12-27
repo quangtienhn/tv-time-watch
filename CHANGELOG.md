@@ -1,5 +1,12 @@
 # Thay đổi YGuard HA
 
+## 1.1.2 — ghép nối tại TV · 27/12/2026
+
+- Cài mới chỉ cần IP TV và xác nhận mã trùng khớp trên hai màn hình. PIN phụ huynh vẫn nhập tại TV. HA tự cấp chứng chỉ, bảo vệ khóa và kiểm tra mTLS trước khi hoàn tất.
+- Dùng lại kết nối 1.1.1 và YAML cũ. Chọn **Ghép lại** để thay kết nối khi đổi IP hoặc hết hạn. Giữ nguyên tệp cũ; nếu gián đoạn, YGuard kiểm tra lại bằng yêu cầu đọc.
+- Ghép mới cần **Giờ xem 1.0.1** và monitor **1.0.1-rc.1** tương thích. HA không tự nâng cấp TV. Không đổi hạn mức, PIN hoặc giao diện bảng điều khiển HA.
+- Đã thử với LG 65QNED80SRA và HA Core 2026.12.3 riêng. Ghép thành công khi thử lại, giữ kết nối qua khởi động lại và xác nhận lệnh khóa, mở khóa, tạm tắt. Xem [kết quả và giới hạn](TEST-REPORT.md).
+
 ## 1.1.1 — sửa hiển thị sau khi cài qua Marketplace
 
 - Thêm `categories` và `connectivity` vào manifest để Home Assistant 2026.12 hiện YGuard khi duyệt theo danh mục/thể loại kết nối, không chỉ khi tìm kiếm hoặc xem tất cả.

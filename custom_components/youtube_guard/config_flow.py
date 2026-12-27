@@ -5,12 +5,27 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_HOST
 from homeassistant.core import callback
 
-from .client import PairingError, address, connect
+from . import pairing
+from .client import PairingError, address
 from .const import CONF_SIDEBAR, DOMAIN, NAME
 
 
 class YGuardConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
+    _offer = None
+    _expiry = None
+
+    @callback
+    def _discard(self):
+        self._offer = None
+        if self._expiry:
+            self._expiry.cancel()
+            self._expiry = None
+
+    @callback
+    def async_remove(self):
+        self._discard()
+        super().async_remove()
 
     @staticmethod
     @callback
@@ -27,29 +42,72 @@ class YGuardConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def _pair(self, step, user_input):
         errors = {}
-        entry = self._get_reconfigure_entry() if step == "reconfigure" else None
-        suggested = entry.data[CONF_HOST] if entry else None
+        self._entry = self._get_reconfigure_entry() if step == "reconfigure" else None
+        suggested = self._entry.data[CONF_HOST] if self._entry else None
         if user_input is not None:
             try:
-                host = address(user_input[CONF_HOST])
-                suggested = host
-                await self.hass.async_add_executor_job(connect, host, self.hass.config.path(DOMAIN))
-            except ValueError:
+                suggested = self._host = address(user_input[CONF_HOST])
+            except (KeyError, ValueError):
                 errors[CONF_HOST] = "invalid_host"
-            except PairingError as err:
-                errors["base"] = str(err)
             else:
-                if entry:
-                    # A changed host is reloaded by the entry listener. A newly
-                    # provisioned certificate can also change at the same IP.
-                    if entry.data[CONF_HOST] == host or not hasattr(entry, "runtime_data"):
-                        self.hass.config_entries.async_schedule_reload(entry.entry_id)
-                    return self.async_update_and_abort(entry, data_updates={CONF_HOST: host})
-                return await self._create(host)
-        schema = vol.Schema({vol.Required(CONF_HOST): str})
+                if user_input.get("replace") is True:
+                    return await self.async_step_pair()
+                try:
+                    await self.hass.async_add_executor_job(pairing.connect, self._host, self.hass.config.path(DOMAIN))
+                except PairingError as err:
+                    if str(err) == "missing_files":
+                        return await self.async_step_pair()
+                    errors["base"] = str(err)
+                else:
+                    return await self._complete()
+        fields = {vol.Required(CONF_HOST): str}
+        if self._entry or "base" in errors:
+            fields[vol.Optional("replace", default=False)] = bool
+        schema = vol.Schema(fields)
         if suggested:
             schema = self.add_suggested_values_to_schema(schema, {CONF_HOST: suggested})
         return self.async_show_form(step_id=step, data_schema=schema, errors=errors)
+
+    async def async_step_pair(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            if not self._entry:
+                await self.async_set_unique_id(DOMAIN)
+                self._abort_if_unique_id_configured()
+            try:
+                self._offer = await self.hass.async_add_executor_job(pairing.begin, self._host)
+            except PairingError as err:
+                errors["base"] = str(err)
+            else:
+                self._expiry = self.hass.loop.call_later(90, self._discard)
+                return await self.async_step_confirm()
+        return self.async_show_form(step_id="pair", data_schema=vol.Schema({}), errors=errors,
+                                    description_placeholders={"host": self._host})
+
+    async def async_step_confirm(self, user_input=None):
+        offer = self._offer
+        if not offer:
+            return self.async_abort(reason="pair_expired")
+        if user_input is not None:
+            self._discard()
+            if user_input.get("approved") is not True:
+                return self.async_abort(reason="pair_cancelled")
+            if not self._entry and self._async_current_entries():
+                return self.async_abort(reason="already_configured")
+            try:
+                await self.hass.async_add_executor_job(pairing.finish, offer, self.hass.config.path(DOMAIN))
+            except PairingError as err:
+                return self.async_abort(reason="pair_expired" if str(err) == "pair_expired" else "pair_incomplete")
+            return await self._complete()
+        return self.async_show_form(step_id="confirm", description_placeholders={"code": offer.code},
+                                    data_schema=vol.Schema({vol.Required("approved", default=False): bool}))
+
+    async def _complete(self):
+        if self._entry:
+            if self._entry.data[CONF_HOST] == self._host or not hasattr(self._entry, "runtime_data"):
+                self.hass.config_entries.async_schedule_reload(self._entry.entry_id)
+            return self.async_update_and_abort(self._entry, data_updates={CONF_HOST: self._host})
+        return await self._create(self._host)
 
     async def async_step_import(self, user_input):
         if self._async_current_entries():

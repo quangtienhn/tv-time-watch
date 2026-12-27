@@ -7,18 +7,21 @@
 
 YGuard cho phép quản trị viên Home Assistant (HA) xem thời gian còn lại, đổi hạn mức và cấp thêm phút xem YouTube. TV LG lưu thời gian đã dùng và áp dụng giới hạn ngay cả khi mất kết nối HA.
 
-**Bản sửa 1.1.1 đã kiểm tra cục bộ trên Home Assistant Core 2026.12.3; chưa phát hành trong lần đóng gói này.** Kho dự kiến là `https://github.com/quangtienhn/yguard`. Nếu đang dùng **Giờ xem** với YAML, đọc [hướng dẫn nâng cấp](MIGRATION.md) trước khi thay tệp. Có thể mở [bản mô phỏng](preview.html) trong bản mã nguồn đã giải nén để thử giao diện với dữ liệu giả.
+**[Tải YGuard 1.1.2](https://github.com/quangtienhn/yguard/releases/tag/v1.1.2)** · [ZIP cài thủ công trên HA](https://github.com/quangtienhn/yguard/releases/download/v1.1.2/yguard-1.1.2.zip) · [Hướng dẫn nâng cấp](MIGRATION.md)
+
+Lần đầu ghép nối, bạn nhập IP và xác nhận mã trên hai màn hình. YGuard tự tạo, lưu và kiểm tra chứng chỉ. **Nếu HA đang kết nối được, giữ nguyên thư mục ghép cặp và chỉ nâng cấp phần HA.**
 
 ## Tương thích
 
 - Mức tối thiểu khai báo trong HACS: Home Assistant Core **2026.10.0**. Đã chạy kiểm thử bản sửa trên **2026.12.3**.
-- Một TV đã chạy YGuard monitor `1.0.0-rc.2` với API mTLS, có thể truy cập từ HA qua mạng nội bộ.
-- Ba tệp ghép cặp của HA đã cấp cho TV này. Gói HA chỉ cài thành phần quản trị trên HA.
+- Ghép mới: TV đã có **Giờ xem 1.0.1**, bộ theo dõi **1.0.1-rc.1** và PIN phụ huynh. HA và TV cần liên lạc được qua mạng nội bộ. Gói Marketplace chỉ cài phần HA.
+- Gói TV dành cho quản trị viên đã có môi trường webOS tương thích và phương án hoàn tác. Đã thử trên LG 65QNED80SRA, webOS `10.3.2-33`, Node `16.20.2`. Cần đồng bộ ứng dụng, monitor và mục tự chạy kiểm tra đúng phiên bản. Cài riêng IPK có thể khiến monitor cũ không khởi động. Xem [phạm vi nghiệm thu](https://github.com/quangtienhn/yguard/releases/download/v1.1.2/YGUARD-1.1.2-REAL-TV-ACCEPTANCE.md).
+- Kết nối đã ghép với monitor `1.0.0-rc.2` tiếp tục dùng được. Bản TV này chưa có nút **Ghép HA**. Nếu thiếu nút, cần người quản trị TV cập nhật ứng dụng và bộ theo dõi cùng nhau trước khi ghép mới.
 - Một tài khoản quản trị HA, kết nối HTTPS và trình duyệt hiện đại. Bảng điều khiển dùng tiếng Việt; biểu mẫu cấu hình có tiếng Việt và tiếng Anh.
 
 ## Cài tệp tích hợp
 
-Chọn **một** cách dưới đây. Cần cài tệp trước khi tìm **YGuard** trong **Add integration**. HACS và Marketplace yêu cầu kho GitHub công khai có `hacs.json` và `custom_components/youtube_guard/` ở thư mục gốc. Chỉ dùng URL sau khi chủ dự án xác nhận.
+Chọn **một** cách dưới đây. Cần cài tệp trước khi tìm **YGuard** trong **Add integration**. Địa chỉ kho cho HACS và Marketplace: `https://github.com/quangtienhn/yguard`.
 
 ### HACS trên HA trước 2026.11
 
@@ -36,32 +39,25 @@ Chọn **một** cách dưới đây. Cần cài tệp trước khi tìm **YGuar
 
 ### Cài thủ công
 
-1. Kiểm tra SHA-256 của `yguard-1.1.1.zip` với `SHA256SUMS` từ nguồn tin cậy. ZIP cài đặt chỉ có `custom_components/youtube_guard/`. Gói `-repository.zip` dành cho người phát hành.
+1. Kiểm tra SHA-256 của `yguard-1.1.2.zip` với `SHA256SUMS` từ nguồn tin cậy. ZIP cài đặt chỉ có `custom_components/youtube_guard/`. Gói `-repository.zip` dành cho người phát hành.
 2. Giải nén thư mục đó vào thư mục cấu hình HA. Kết quả phải là `/config/custom_components/youtube_guard/manifest.json`, không lồng thêm một lớp `custom_components`.
-3. Giữ các tệp ghép cặp riêng trong `/config/youtube_guard/`; ZIP không chứa chúng.
-4. Kiểm tra cấu hình và khởi động lại HA Core khi có thể gián đoạn dịch vụ. Nếu đã có YAML, đợi nhập tự động. Cài mới thì làm theo phần Thiết lập.
+3. Giữ nguyên dữ liệu đang có. Đặt bản sao tích hợp bên ngoài `custom_components/` để HA không nạp hai bản cùng domain.
+4. Kiểm tra cấu hình và khởi động lại HA Core khi có thể gián đoạn dịch vụ. Nếu đã có YAML, đợi nhập tự động. Cài mới thì làm theo phần Ghép TV lần đầu.
 
-## Cấp và cài cặp mTLS
+## Ghép TV lần đầu
 
-Config Flow kiểm tra kết nối mTLS với ba tệp đã cấp sẵn tại `<HA-config>/youtube_guard/`:
+1. Mở **Settings → Devices & services → Add integration → YGuard**. Bật TV, nhập IPv4 nội bộ của TV. Nếu đã ghép, HA tự kiểm tra kết nối.
+2. Khi HA yêu cầu, mở **Giờ xem** trên TV, nhập PIN phụ huynh **trên TV** rồi chọn **Ghép HA**. Kiểm tra IP đã nhập có trong danh sách hiển thị trên TV và tiếp tục ở HA. Cửa sổ ghép mở tối đa 90 giây. Nếu sai IP, hủy và nhập lại.
+3. So cả tám nhóm ký tự. Nếu khác nhau hoặc có yêu cầu lạ, **hủy trên cả hai máy**. Nếu trùng, chọn **Mã trùng · Cho phép** trên TV. Đợi TV hiện **Xác nhận trên HA**. Giữ màn hình này mở, đánh dấu đã đối chiếu và xác nhận ngay trên HA. Kết nối mới sẽ thay kết nối HA cũ của TV.
+4. Chờ YGuard kiểm tra kết nối hai chiều rồi mở bảng. Nếu bị ngắt, nhập lại IP để kiểm tra trước khi ghép lại. Với mục đã lưu, dùng **Reconfigure**. Khi đổi IP hoặc chứng chỉ hết hạn, chọn **Ghép lại** và xác nhận như trên.
 
-```text
-ca.pem    CA riêng của đúng cặp
-ha.pem    chứng chỉ client dành cho HA
-ha.key    khóa riêng của HA
-```
+Không cần SSH, tải khóa lên hay chép tệp. YGuard không hỏi PIN phụ huynh trong biểu mẫu HA. Bảo vệ tài khoản quản trị và bản sao lưu HA. [Chi tiết bảo mật](SECURITY.md).
 
-Các tệp phải cùng một cặp do công cụ ghép cặp TV/HA của YGuard cấp. Dùng SCP/SSH đã xác thực, console thiết bị quản trị tin cậy hoặc kênh mã hóa tương đương; không gửi tệp qua chat, ticket, URL, dashboard web công khai, Git hay dịch vụ chia sẻ. Trên Linux HA, giới hạn thư mục `0700`, khóa `0600`; chỉ user chạy HA được đọc khóa. Client từ chối symlink, hard-link, thư mục ghi được bởi group/other và khóa có quyền quá rộng.
+## Sử dụng bảng YGuard
 
-Không lấy `tv.key`, không chép CA private key, không tạo một phía độc lập, không ghi đè thư mục có sẵn. IP nhập trong Config Flow phải là IPv4 private RFC1918 và khớp IP trong SAN chứng chỉ máy chủ TV. Config Flow chỉ lưu địa chỉ và tùy chọn; khóa không đi vào Config Entry. [Báo cáo bảo mật](SECURITY.md) nêu rõ giới hạn này.
+Trong **Devices & services → YGuard → Configure**, bật hoặc tắt **Hiện YGuard trên thanh bên**. Mặc định bật. Khi ẩn, quản trị viên vẫn truy cập `/youtube-guard` và API vẫn hoạt động.
 
-## Thiết lập
-
-1. Mở **Settings → Devices & services → Add integration → YGuard**.
-2. Nhập IPv4 nội bộ của TV. Trên TV phải sẵn sàng bộ theo dõi và chứng chỉ cùng cặp.
-3. Chờ YGuard kiểm tra tệp, TLS/mTLS và trạng thái chỉ đọc. Flow báo lỗi cụ thể nếu thiếu cặp, không kết nối được, chứng chỉ sai hoặc dữ liệu không hợp lệ.
-4. Mở **YGuard** trên thanh bên. Trong **Devices & services → YGuard → Configure**, bật hoặc tắt **Hiện YGuard trên thanh bên**. Mặc định bật. Khi ẩn, quản trị viên vẫn truy cập `/youtube-guard` và API vẫn hoạt động. Để hiện lại, bật tùy chọn trên cùng màn hình.
-5. Nếu lệnh chưa được xác nhận, chọn **Đọc lại từ TV** để kiểm tra trước khi thao tác tiếp. Nút này thay bản đang sửa bằng dữ liệu TV. Khi bảng đang mở và hiển thị, YGuard đọc trạng thái mỗi 10 giây.
+Nếu lệnh chưa được xác nhận, chọn **Đọc lại từ TV** để kiểm tra trước khi thao tác tiếp. Nút này thay bản đang sửa bằng dữ liệu TV. Khi bảng đang mở và hiển thị, YGuard đọc trạng thái mỗi 10 giây.
 
 **Phiên mới** đặt lại thời gian đã dùng trong phiên và giữ tổng trong ngày. **Cấp thêm** tăng hạn mức hôm nay. Nếu cả hai đã hết, cấp phút trước rồi bắt đầu phiên mới. **Mở khóa** gỡ khóa thủ công; hạn mức vẫn áp dụng. **Tạm tắt** dừng quản lý trên TV.
 
@@ -87,23 +83,24 @@ Xem [kết quả đã đo](TEST-REPORT.md). `preview.html` chạy fixture giả 
 ## Phát hành
 
 - Thay URL và owner trong `manifest.json`, `README.md`, tests và workflow chỉ sau khi xác nhận repository.
-- Chạy `python -B tools/release.py` để tạo `dist/1.1.1/yguard-1.1.1.zip`, `yguard-1.1.1-repository.zip` và `SHA256SUMS`.
+- Chạy `python -B tools/release.py` để tạo `dist/1.1.2/yguard-1.1.2.zip`, `yguard-1.1.2-repository.zip` và `SHA256SUMS`.
 - Gói source ZIP giải nén thành cấu trúc standalone cho root GitHub/HACS: `hacs.json`, `custom_components/`, workflows và tài liệu.
-- Khi đẩy thẻ đúng phiên bản, ví dụ `v1.1.1`, GitHub Actions chạy kiểm tra và tạo **bản nháp** kèm hai ZIP và `SHA256SUMS`. Người có thẩm quyền duyệt và công bố riêng.
+- Khi đẩy thẻ đúng phiên bản, GitHub Actions chạy kiểm tra và tạo **bản nháp** kèm hai ZIP và `SHA256SUMS`. Người có thẩm quyền duyệt và công bố riêng.
 - Làm theo [release checklist](RELEASE-CHECKLIST.md). Workflow và gói không cài lên TV, HA hay đăng repository từ máy local.
 
 ## Giới hạn đã biết
 
-- Mỗi hệ thống HA hỗ trợ một TV và một cặp mTLS.
-- Cấu hình cặp mTLS ban đầu là bước quản trị tệp có xác thực. Config Flow không tự truy cập khóa riêng trên TV và không tạo lại cặp.
+- Mỗi hệ thống HA hỗ trợ một TV và một cặp mTLS. YGuard đăng ký một thiết bị và hiển thị trạng thái trong bảng quản trị. Phiên bản này không tạo entity cảm biến hay công tắc riêng.
+- Mỗi lần cấp có hiệu lực 365 ngày. Cần phụ huynh phê duyệt khi ghép lại; HA không tự thay cặp khi lỗi kết nối.
 - Kết nối TV đặt thời gian chờ 5 giây cho thao tác mạng. Khi HA khởi động trước TV, mục đã lưu sẽ chờ và thử lại. Nếu chưa thấy bảng, kiểm tra trạng thái tích hợp, IP, tệp ghép cặp, quyền đọc khóa và đồng hồ hai máy. Chọn **Reload** khi TV sẵn sàng.
 - Sau nâng cấp, tải lại trang HA để dùng JavaScript mới. Nếu vị trí hoặc trạng thái hiển thị khác dự kiến, kiểm tra cả thiết lập thanh bên cá nhân và tùy chỉnh bảng của HA.
-- Bản sửa 1.1.1 chưa có thử nghiệm cài mới qua Marketplace trên HAOS gia đình, HA production, TV hay HA frontend đầy đủ. Kiểm tra loader bằng thư mục cấu hình mới và Core 2026.12.3 cục bộ không thay thế nghiệm thu trên máy thật.
+- Đã ghép TV thật với HA Core thử nghiệm, kiểm tra tải lại, tắt/bật TV và điều khiển qua mTLS. Lần ghép đầu chưa hoàn tất, lần thử lại thành công. Khi TV nghỉ, trạng thái có thể tạm báo chưa sẵn sàng trong lúc monitor nối lại. Chưa kiểm tra bản này trên HAOS gia đình.
 
 ## Tham chiếu
 
 - [Migration từ YAML](MIGRATION.md)
+- [Thiết kế ghép chứng chỉ](YGUARD-CERTIFICATE-SETUP-REDESIGN-REPORT.md)
 - [Báo cáo bảo mật](SECURITY.md)
 - [Test report](TEST-REPORT.md)
 - [Release checklist](RELEASE-CHECKLIST.md)
-- [Thay đổi 1.1.0](CHANGELOG.md)
+- [Lịch sử thay đổi](CHANGELOG.md)

@@ -21,7 +21,7 @@ from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 from homeassistant.components.config import config_entries as config_views
 from homeassistant.components.http import HomeAssistantHTTP
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry, frame, translation
+from homeassistant.helpers import device_registry, entity_registry, frame, translation
 
 from custom_components import youtube_guard as guard
 
@@ -47,11 +47,13 @@ async def core(folder):
         hass.auth = auth.AuthManager(hass, store, {}, {})
         hass.config_entries = config_entries.ConfigEntries(hass, {})
         await hass.config_entries.async_initialize()
+        await entity_registry.async_get(hass).async_load()
         hass.http = HomeAssistantHTTP(hass, None, None, None, ["127.0.0.1"], 0, [], "modern")
         await hass.http.async_initialize(cors_origins=[], use_x_forwarded_for=False, login_threshold=-1,
                                          is_ban_enabled=False, use_x_frame_options=True)
         hass.http.register_view(config_views.ConfigManagerAvailableFlowView())
         hass.http.register_view(config_views.ConfigManagerFlowIndexView(hass.config_entries.flow))
+        hass.http.register_view(config_views.ConfigManagerFlowResourceView(hass.config_entries.flow))
         hass.http.register_view(config_views.OptionManagerFlowIndexView(hass.config_entries.options))
         hass.http.register_view(config_views.OptionManagerFlowResourceView(hass.config_entries.options))
         component = (await loader.async_get_custom_components(hass))[guard.DOMAIN]
