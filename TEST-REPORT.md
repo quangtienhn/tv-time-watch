@@ -51,13 +51,24 @@ node guard/test/ui.cjs
 
 Lệnh đầu gồm `guard/test/ha_runtime.py`. Với lệnh cuối, mở `http://127.0.0.1:17821/` và xem kết quả rồi dừng máy chủ thử. Không nhập PIN thật. Không chuyển các thư mục thử hoặc chứng chỉ thử sang HA.
 
+## Phụ lục bản sửa 1.1.1 — kiểm tra ngày 27/12/2026
+
+| Hạng mục | Trước sửa | Sau sửa |
+|---|---|---|
+| Loader từ thư mục cấu hình mới trên HA Core 2026.12.3 |Tìm thấy `youtube_guard`, nhưng `categories=[]`, `connectivity=[]` |Tìm thấy domain với `config_flow=true`, `single_config_entry=true`, category `media_entertainment.tv_streaming`, connectivity `network`, `has_branding=true` |
+| `tests/flows.py` trên HA Core 2026.12.3 | 46/46 ở lần chạy trước trên 2026.12.3 | **48/48 PASS**, gồm metadata Add Integration có category/connectivity, Brands view cho fallback `dark_icon@2x.png` và dark logo, và một thiết bị YGuard riêng trong device registry |
+| Thiết bị sau Config Flow | Chưa có device registry riêng; chỉ có thiết bị dịch vụ của Marketplace khi repository được cài | Một device `YGuard` gắn với Config Entry, định danh ổn định, không nhân đôi khi reload/reconfigure trong luồng kiểm tra |
+| Icon | Đã có thư mục `brand/` nhưng chưa kiểm tra qua Brands view trên 2026.12.3 | Brands view trả đúng byte `icon@2x.png` khi xin `dark_icon@2x.png` nhờ fallback và đúng `dark_logo.png` |
+
+Các kiểm tra còn lại trong báo cáo này thuộc bản 1.1.0 và không được thay đổi chỉ vì bản sửa tập trung vào metadata/discovery. Gói 1.1.1 được dựng lại bằng `tools/release.py`; hash cuối cùng nằm trong `SHA256SUMS` đi kèm gói và báo cáo bàn giao bên ngoài cây nguồn phát hành.
+
 ## Chưa kiểm thử
 
-- Chưa chạy GitHub Actions, tải qua HACS/Marketplace hoặc kiểm tra kho đích công khai thành công. Địa chỉ dự kiến trả 404 khi đọc công khai.
+- Chưa chạy GitHub Actions cho bản sửa 1.1.1, chưa tải qua HACS/Marketplace trên HAOS và chưa nghiệm thu cài mới trên HA gia đình.
 - Home Assistant frontend đầy đủ trên HA gia đình, kiểm tra thị giác trực tiếp ở các browser/OS khác và xác nhận màu do theme custom override.
 - Migration/restart/unload trên HA production.
 - LAN, cert lifetime thực, filesystem/ACL và TLS client trên HA appliance cụ thể.
 - Cài/gỡ, cập nhật, reboot, quota, lock, PIN hoặc bất kỳ thao tác nào trên TV thật.
-- Chưa chạy hassfest và trình xác thực chính thức của HACS. Đã kiểm tra cục bộ với HA Core 2026.10.4 và đối chiếu [quy định HACS](https://www.hacs.xyz/docs/publish/integration/).
+- Chưa chạy hassfest và trình xác thực chính thức của HACS. Các kiểm tra 1.1.0 đã chạy trên HA Core 2026.10.4; phụ lục 1.1.1 đối chiếu loader/flows với [quy định HACS](https://www.hacs.xyz/docs/publish/integration/) trên HA Core 2026.12.3.
 
 HA Core ghi cảnh báo tiêu chuẩn rằng Home Assistant chưa kiểm thử tích hợp cộng đồng này. Hãy kiểm tra trên hệ thống thử trước khi dùng với HA gia đình.

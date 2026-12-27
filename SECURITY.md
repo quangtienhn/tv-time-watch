@@ -1,10 +1,10 @@
-# YGuard cho Home Assistant 1.1.0 — báo cáo rà soát bảo mật
+# YGuard cho Home Assistant 1.1.1 — báo cáo rà soát bảo mật
 
 **Kết quả cục bộ:** đã kiểm tra luồng dữ liệu của tích hợp, phân quyền trong HA Core, xử lý lệnh lỗi, đóng gói và xác thực mTLS qua loopback. Xem [môi trường và kết quả](TEST-REPORT.md). Việc công bố và triển khai cần rà soát lại kho đích, quyền truy cập HA và cách sao lưu khóa tại nơi cài.
 
 ## Thành phần nhạy cảm và luồng dữ liệu
 
-- HA đọc `ca.pem`, `ha.pem` và `ha.key` trong `youtube_guard/` cạnh `configuration.yaml`. Dữ liệu kết nối trong Config Entry gồm `host` và tùy chọn `show_in_sidebar`. Tích hợp không sao chép nội dung tệp vào cấu hình, gói cài, URL hoặc nhật ký.
+- HA đọc `ca.pem`, `ha.pem` và `ha.key` trong `youtube_guard/` cạnh `configuration.yaml`. Dữ liệu kết nối trong Config Entry gồm `host` và tùy chọn `show_in_sidebar`. Tích hợp không sao chép nội dung tệp vào cấu hình, gói cài, URL hoặc nhật ký. Device registry của YGuard chỉ lưu định danh ổn định của Config Entry cùng tên/model công khai; không lưu `host`, khóa, chứng chỉ hay PIN.
 - HA kết nối trực tiếp đến IPv4 nội bộ của TV trên cổng `17822`, dùng TLS 1.2 trở lên, xác thực hai chiều, đối chiếu IP với chứng chỉ và chỉ tin CA đã ghép. Thời gian chờ thao tác mạng là 5 giây. Không theo chuyển hướng HTTP.
 - Trình duyệt tải mô-đun JS tĩnh khi tích hợp đang hoạt động. Mô-đun không chứa trạng thái, khóa hoặc thông tin kết nối. API `/api/youtube_guard` yêu cầu xác thực HA và kiểm tra quyền quản trị cho cả đọc và ghi. Bảng chờ xác nhận quyền trước lần đọc đầu. Quyền này độc lập với trạng thái thanh bên.
 - Dùng HTTPS tin cậy để mở HA. Ô PIN yêu cầu trình duyệt có ngữ cảnh an toàn và Web Crypto; trình duyệt cũng có thể cho phép loopback trong thử nghiệm. Mã mới cần nhập hai lần. Bảng xóa ô nhập khi gửi, ẩn trang hoặc rời bảng. Trình duyệt tạo salt ngẫu nhiên 16 byte và tính PBKDF2-SHA256 600.000 vòng theo giao thức TV. Khi đặt lại PIN, HA chuyển tiếp salt và kết quả dẫn xuất đến TV qua mTLS. PIN rõ không được gửi tới API HA. **Bảo vệ cả nội dung yêu cầu đặt lại PIN**: người có quyền xem công cụ phát triển hoặc nhật ký chi tiết của proxy có thể đọc dữ liệu kiểm PIN. Không bật ghi nội dung yêu cầu và không chia sẻ bản ghi mạng.
@@ -29,7 +29,7 @@ Chuyển đúng bộ tệp đã cấp qua kênh mã hóa có xác thực. Tích 
 - Đây là rà soát mã và kiểm thử chức năng tại máy phát triển. Chưa xác nhận ACL, sao lưu, proxy, trình duyệt, mạng LAN hoặc thiết bị thực của người dùng.
 - Mọi quản trị viên HA đều có quyền điều khiển TV và đặt lại PIN. Bảo vệ tài khoản, phiên đăng nhập, máy quản trị, thư mục HA và bản sao lưu chứa khóa. Mã tùy chỉnh trong HA và quyền root trên TV thuộc phạm vi tin cậy.
 - Hủy yêu cầu hoặc mất kết nối không đảm bảo TV chưa nhận lệnh. Đọc lại trạng thái trước khi cấp thêm. Nếu chưa chắc PIN đã đổi, tự xác nhận trên TV trong môi trường tin cậy.
-- SHA-256 giúp đối chiếu tệp với nguồn tin cậy, không chứng minh danh tính nhà phát hành. GitHub trả 404 khi đọc công khai địa chỉ dự kiến `quangtienhn/yguard`; chờ chủ dự án xác nhận trước khi tải mã từ đó.
+- SHA-256 giúp đối chiếu tệp với nguồn tin cậy, không chứng minh danh tính nhà phát hành. Chỉ tải bản sửa từ repository/tag mà chủ dự án đã xác nhận và đối chiếu `SHA256SUMS` đi kèm.
 
 ## Báo cáo lỗ hổng
 

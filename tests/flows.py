@@ -3,18 +3,19 @@
 import asyncio
 import importlib.metadata
 import ssl
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from aiohttp.test_utils import TestClient, TestServer
 from core import TEMP, core, guard, headers
-from homeassistant import loader
-from homeassistant.components import frontend
-from homeassistant.config_entries import ConfigEntryState
-from homeassistant.helpers import translation
-
 from custom_components.youtube_guard import client
 from custom_components.youtube_guard.const import CONF_SIDEBAR, DOMAIN, PANEL
+from homeassistant import loader
+from homeassistant.components import frontend
+from homeassistant.components.brands import BrandsIntegrationView
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.helpers import device_registry, translation
 
 HOST = "192.168.50.42"
 checks = []
@@ -109,7 +110,19 @@ async def run():
             descriptions = await loader.async_get_integration_descriptions(hass)
             item = descriptions["custom"]["integration"][DOMAIN]
             check(item["name"] == "YGuard" and item["config_flow"] and item["single_config_entry"] and
-                  item["integration_type"] == "device", "Add Integration metadata: YGuard, one device flow")
+                  item["integration_type"] == "device" and
+                  item["categories"] == ["media_entertainment.tv_streaming"] and
+                  item["connectivity"] == ["network"],
+                  "Add Integration metadata: YGuard, categorized local network device flow")
+            component = (await loader.async_get_custom_components(hass))[DOMAIN]
+            brand_view = BrandsIntegrationView(hass)
+            brand_dir = Path(component.file_path) / "brand"
+            dark_icon = await brand_view._serve_from_custom_integration(DOMAIN, "dark_icon@2x.png")
+            dark_logo = await brand_view._serve_from_custom_integration(DOMAIN, "dark_logo.png")
+            check(component.has_branding and dark_icon is not None and dark_logo is not None and
+                  dark_icon.body == (brand_dir / "icon@2x.png").read_bytes() and
+                  dark_logo.body == (brand_dir / "dark_logo.png").read_bytes(),
+                  "Brands view serves custom icon fallback and dark logo")
             for language, label in (("en","Show YGuard in the sidebar"), ("vi","Hiện YGuard trên thanh bên")):
                 options_text = await translation.async_get_translations(hass, language, "options", [DOMAIN])
                 setup_text = await translation.async_get_translations(hass, language, "config", [DOMAIN])
@@ -150,6 +163,12 @@ async def run():
                 await hass.async_block_till_done()
                 check(entry.state==ConfigEntryState.LOADED and req.call_count==2,"validate then activate via read-only status")
                 check(dict(entry.data)=={"host":HOST} and dict(entry.options)=={CONF_SIDEBAR:True},"minimal entry, visible by default")
+                registry = device_registry.async_get(hass)
+                device = registry.async_get_device_by_identifier((DOMAIN, DOMAIN), entry.entry_id)
+                check(device is not None and device.name == "YGuard" and
+                      device.config_entry_id == entry.entry_id and
+                      sum(item.config_entry_id == entry.entry_id for item in registry.devices) == 1,
+                      "YGuard registers its own single device")
                 def panel():
                     return hass.data[frontend.DATA_PANELS][PANEL].to_response()
                 check(panel()["title"]=="YGuard" and panel()["require_admin"] and panel()["show_in_sidebar"],"admin sidebar registration")

@@ -70,6 +70,8 @@ def main():
     assert manifest["name"]=="YGuard" and manifest["domain"]=="youtube_guard"
     assert manifest["config_flow"] is True and manifest["single_config_entry"] is True
     assert manifest["iot_class"]=="local_polling" and manifest["requirements"]==[]
+    assert manifest["categories"]==["media_entertainment.tv_streaming"]
+    assert manifest["connectivity"]==["network"]
     assert manifest["dependencies"]==["frontend","http","panel_custom"]
     assert re.fullmatch(r"@[\w-]+",manifest["codeowners"][0])
     account = manifest["codeowners"][0][1:]
