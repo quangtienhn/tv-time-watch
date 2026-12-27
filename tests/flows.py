@@ -9,13 +9,14 @@ from unittest.mock import patch
 
 from aiohttp.test_utils import TestClient, TestServer
 from core import TEMP, core, guard, headers
-from custom_components.youtube_guard import client
-from custom_components.youtube_guard.const import CONF_SIDEBAR, DOMAIN, PANEL
 from homeassistant import loader
 from homeassistant.components import frontend
 from homeassistant.components.brands import BrandsIntegrationView
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import device_registry, translation
+
+from custom_components.youtube_guard import client
+from custom_components.youtube_guard.const import CONF_SIDEBAR, DOMAIN, PANEL
 
 HOST = "192.168.50.42"
 checks = []
