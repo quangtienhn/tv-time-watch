@@ -1,8 +1,35 @@
-# YGuard 1.1.0 — kết quả kiểm tra cục bộ
+# YGuard 1.1.2 — kết quả kiểm tra
 
-**26–27/12/2026 · Windows, Python 3.14.8, Node 24.21.0 và Chromium 158.** Các phép thử dùng cấu hình HA tách biệt, TV mô phỏng và mạng loopback. Không cài hay gửi lệnh tới TV và Home Assistant gia đình.
+## Nghiệm thu trên TV · 27/12/2026
 
-## Kết quả
+LG 65QNED80SRA, webOS 10.3.2-33, Node 16.20.2, Giờ xem 1.0.1 và monitor 1.0.1-rc.1. HA Core 2026.12.3 dùng hồ sơ thử nghiệm riêng trên Windows. Config Flow thật qua HTTP được hiển thị bằng hộp thoại thử nghiệm. Người sử dụng nhập PIN trên TV và đối chiếu mã trực tiếp. HAOS gia đình giữ nguyên.
+
+- Lần ghép đầu chưa tạo được mục tích hợp. TV giữ cặp cũ và HA thử nghiệm không còn bộ tệp dở dang. Chưa xác định được nguyên nhân cụ thể. Lần ghép mới thành công sau khi xác nhận trên TV rồi xác nhận trên HA. Đã kiểm tra mTLS trên cổng tạm và cổng chính, quyền lưu tệp và việc đóng cổng tạm.
+- Tải lại tích hợp, khởi tạo lại Core và tắt/bật TV bằng remote đều dùng lại cặp thử. Một thiết bị trong registry, bảng quản trị nạp được, đọc được trạng thái và điều khiển qua API. Không có entity riêng theo thiết kế.
+- Đã kiểm tra khóa, chặn mở YouTube, lời nhắc, mở khóa, tính thời gian, ứng dụng khác và tạm tắt. Khi để TV ở màn hình tĩnh, từng mất kết nối với luồng sự kiện, sau đó tự nối lại. Đã đưa TV về cặp HA cũ và xác minh lại kết nối.
+
+[Báo cáo nghiệm thu đầy đủ](https://github.com/quangtienhn/yguard/releases/download/v1.1.2/YGUARD-1.1.2-REAL-TV-ACCEPTANCE.md). Báo cáo thiết kế ghi lại giai đoạn trước thử TV. Các bảng dưới đây mô tả kiểm thử cục bộ và lịch sử các phiên bản trước.
+
+## Kiểm thử cục bộ
+
+**27/12/2026 · Windows, Python 3.14.8, HA Core 2026.10.4/2026.12.3, Node 16.20.2/24.21.0 và Chromium 158.** Các phép thử dùng cấu hình HA riêng, TV mô phỏng, TLS thật và socket loopback. Không cài hay gửi lệnh tới TV hoặc Home Assistant gia đình.
+
+## Kết quả 1.1.2 — ghép nối
+
+| Nhóm | Kết quả | Phạm vi |
+|---|---:|---|
+| Config Flow HA Core 2026.10.4 | **59/59** | Registry và Add Integration; biểu mẫu chỉ hỏi IP; bản dịch EN/VI; quyền admin; panel, Config Entry, nhập YAML cũ, giữ nguyên bộ tệp ghép và credential qua reload/Core mới. |
+| Config Flow HA Core 2026.12.3 | **60/60** | Như trên, thêm metadata category/connectivity 2026.12, Brands view và xác minh bản dịch. |
+| Ghép HA ↔ TV, Core 2026.10.4 | **24/24** | Node 24.21.0, Add Integration qua HTTP có đăng nhập; so mã, hủy, duyệt, mTLS, đổi cặp cùng IP, phục hồi sau gián đoạn, khởi tạo lại Core và lớp mạng TV. |
+| Ghép HA ↔ TV, Core 2026.12.3 | **24/24** | Cùng kịch bản trên Node 16.20.2. Địa chỉ và cổng được chuyển hướng vào loopback trong bài thử; xác minh IP chứng chỉ vẫn bật. |
+| Guard hồi quy Node | **58/58** | Quota, crash, watcher, supervisor, API, loop và hủy/mở cửa sổ ghép trên nhiều địa chỉ IPv4. Không bỏ qua. |
+| Giao diện Chromium 158 | **43/43 và 50/50** | TV mô phỏng 1920×1080 và 1280×720: PIN, D-pad, ghép, hủy, duyệt, đăng xuất, mạng và cài đặt. Bảng HA: hai giao diện màu, bàn phím và nhiều độ rộng. |
+| HA/mTLS với cặp cũ | **35/35** | HA Core và TLS thật, từ chối cặp/CA sai, lệnh quản trị, timeout và kiểm tra ba tệp cũ giữ nguyên từng byte. Chạy Node 24 và Node 16. |
+| Gói và lint | **Đạt** | ZIP 15 tệp chạy, 36 tệp nguồn; 6 PNG, SHA-256, Ruff phần HA, dựng gói TV riêng. [Thiết kế và kiểm thử liên thông](YGUARD-CERTIFICATE-SETUP-REDESIGN-REPORT.md). |
+
+Một số nhóm dùng chung luồng. Test bỏ qua kết nối LAN thật, HAOS, Luna, khóa/tệp production và restart thiết bị. Cảnh báo Core về integration cộng đồng là thông báo tiêu chuẩn của HA.
+
+## Lưu trữ kết quả 1.1.0
 
 | Nhóm | Kết quả | Phạm vi |
 |---|---:|---|
@@ -62,7 +89,7 @@ Lệnh đầu gồm `guard/test/ha_runtime.py`. Với lệnh cuối, mở `http:
 
 Các kiểm tra còn lại trong báo cáo này thuộc bản 1.1.0 và không được thay đổi chỉ vì bản sửa tập trung vào metadata/discovery. Gói 1.1.1 được dựng lại bằng `tools/release.py`; hash cuối cùng nằm trong `SHA256SUMS` đi kèm gói và báo cáo bàn giao bên ngoài cây nguồn phát hành.
 
-## Chưa kiểm thử
+## Giới hạn của các đợt kiểm thử cục bộ trên
 
 - Chưa chạy GitHub Actions cho bản sửa 1.1.1, chưa tải qua HACS/Marketplace trên HAOS và chưa nghiệm thu cài mới trên HA gia đình.
 - Home Assistant frontend đầy đủ trên HA gia đình, kiểm tra thị giác trực tiếp ở các browser/OS khác và xác nhận màu do theme custom override.

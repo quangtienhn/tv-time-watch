@@ -16,8 +16,9 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import device_registry
 
-from .client import Client, PairingError, address, connect, valid_command
+from .client import Client, PairingError, address, valid_command
 from .const import CONF_SIDEBAR, DOMAIN, MODULE, NAME, PANEL, VERSION
+from .pairing import connect
 
 _LOGGER = logging.getLogger(__name__)
 CONFIG_SCHEMA = vol.Schema(

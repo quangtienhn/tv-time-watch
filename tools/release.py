@@ -12,14 +12,15 @@ from zipfile import ZIP_STORED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = "custom_components/youtube_guard/"
 RUNTIME = (
-    "__init__.py", "client.py", "config_flow.py", "const.py", "manifest.json", "panel.js",
+    "__init__.py", "client.py", "config_flow.py", "const.py", "manifest.json", "pairing.py", "panel.js",
     "translations/en.json", "translations/vi.json",
     "brand/icon.png", "brand/icon@2x.png", "brand/logo.png", "brand/logo@2x.png",
     "brand/dark_logo.png", "brand/dark_logo@2x.png",
 )
 SOURCE = (
     ".gitignore", "LICENSE", "hacs.json", "README.md", "MIGRATION.md", "CHANGELOG.md", "SECURITY.md",
-    "TEST-REPORT.md", "RELEASE-CHECKLIST.md", "artwork/icon.svg", "artwork/wordmark.svg",
+    "TEST-REPORT.md", "YGUARD-CERTIFICATE-SETUP-REDESIGN-REPORT.md", "RELEASE-CHECKLIST.md",
+    "artwork/icon.svg", "artwork/wordmark.svg",
     "preview.html", "tests/panel.js", "tests/core.py", "tests/flows.py", "tests/package.py",
     "tools/brand.py", "tools/release.py",
     ".github/workflows/check.yml", ".github/workflows/release.yml",
