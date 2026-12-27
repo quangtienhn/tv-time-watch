@@ -7,11 +7,11 @@
 
 YGuard cho phép quản trị viên Home Assistant (HA) xem thời gian còn lại, đổi hạn mức và cấp thêm phút xem YouTube. TV LG lưu thời gian đã dùng và áp dụng giới hạn ngay cả khi mất kết nối HA.
 
-**Bản 1.1.0 đã kiểm tra cục bộ.** Địa chỉ dự kiến `https://github.com/quangtienhn/yguard` chưa truy cập được công khai. Khi chưa có kho công khai đã xác minh, dùng gói cài thủ công trong môi trường thử. Nếu đang dùng **Giờ xem** với YAML, đọc [hướng dẫn nâng cấp](MIGRATION.md) trước khi thay tệp. Có thể mở [bản mô phỏng](preview.html) trong bản mã nguồn đã giải nén để thử giao diện với dữ liệu giả.
+**Bản sửa 1.1.1 đã kiểm tra cục bộ trên Home Assistant Core 2026.12.3; chưa phát hành trong lần đóng gói này.** Kho dự kiến là `https://github.com/quangtienhn/yguard`. Nếu đang dùng **Giờ xem** với YAML, đọc [hướng dẫn nâng cấp](MIGRATION.md) trước khi thay tệp. Có thể mở [bản mô phỏng](preview.html) trong bản mã nguồn đã giải nén để thử giao diện với dữ liệu giả.
 
 ## Tương thích
 
-- Mức tối thiểu khai báo trong HACS: Home Assistant Core **2026.10.0**. Đã chạy kiểm thử trên **2026.10.4**.
+- Mức tối thiểu khai báo trong HACS: Home Assistant Core **2026.10.0**. Đã chạy kiểm thử bản sửa trên **2026.12.3**.
 - Một TV đã chạy YGuard monitor `1.0.0-rc.2` với API mTLS, có thể truy cập từ HA qua mạng nội bộ.
 - Ba tệp ghép cặp của HA đã cấp cho TV này. Gói HA chỉ cài thành phần quản trị trên HA.
 - Một tài khoản quản trị HA, kết nối HTTPS và trình duyệt hiện đại. Bảng điều khiển dùng tiếng Việt; biểu mẫu cấu hình có tiếng Việt và tiếng Anh.
@@ -36,7 +36,7 @@ Chọn **một** cách dưới đây. Cần cài tệp trước khi tìm **YGuar
 
 ### Cài thủ công
 
-1. Kiểm tra SHA-256 của `yguard-1.1.0.zip` với `SHA256SUMS` từ nguồn tin cậy. ZIP cài đặt chỉ có `custom_components/youtube_guard/`. Gói `-repository.zip` dành cho người phát hành.
+1. Kiểm tra SHA-256 của `yguard-1.1.1.zip` với `SHA256SUMS` từ nguồn tin cậy. ZIP cài đặt chỉ có `custom_components/youtube_guard/`. Gói `-repository.zip` dành cho người phát hành.
 2. Giải nén thư mục đó vào thư mục cấu hình HA. Kết quả phải là `/config/custom_components/youtube_guard/manifest.json`, không lồng thêm một lớp `custom_components`.
 3. Giữ các tệp ghép cặp riêng trong `/config/youtube_guard/`; ZIP không chứa chúng.
 4. Kiểm tra cấu hình và khởi động lại HA Core khi có thể gián đoạn dịch vụ. Nếu đã có YAML, đợi nhập tự động. Cài mới thì làm theo phần Thiết lập.
@@ -73,7 +73,7 @@ YGuard tự nhập địa chỉ từ mục `youtube_guard:` thành một Config 
 
 ## Chạy kiểm tra ở repository phát hành
 
-Với Python có Home Assistant Core 2026.10.4 và Node.js 24:
+Với Python có Home Assistant Core 2026.12.3 và Node.js 24:
 
 ```sh
 python -B tests/flows.py
@@ -87,9 +87,9 @@ Xem [kết quả đã đo](TEST-REPORT.md). `preview.html` chạy fixture giả 
 ## Phát hành
 
 - Thay URL và owner trong `manifest.json`, `README.md`, tests và workflow chỉ sau khi xác nhận repository.
-- Chạy `python -B tools/release.py` để tạo `dist/1.1.0/yguard-1.1.0.zip`, `yguard-1.1.0-repository.zip` và `SHA256SUMS`.
+- Chạy `python -B tools/release.py` để tạo `dist/1.1.1/yguard-1.1.1.zip`, `yguard-1.1.1-repository.zip` và `SHA256SUMS`.
 - Gói source ZIP giải nén thành cấu trúc standalone cho root GitHub/HACS: `hacs.json`, `custom_components/`, workflows và tài liệu.
-- Khi đẩy thẻ đúng phiên bản, ví dụ `v1.1.0`, GitHub Actions chạy kiểm tra và tạo **bản nháp** kèm hai ZIP và `SHA256SUMS`. Người có thẩm quyền duyệt và công bố riêng.
+- Khi đẩy thẻ đúng phiên bản, ví dụ `v1.1.1`, GitHub Actions chạy kiểm tra và tạo **bản nháp** kèm hai ZIP và `SHA256SUMS`. Người có thẩm quyền duyệt và công bố riêng.
 - Làm theo [release checklist](RELEASE-CHECKLIST.md). Workflow và gói không cài lên TV, HA hay đăng repository từ máy local.
 
 ## Giới hạn đã biết
@@ -98,7 +98,7 @@ Xem [kết quả đã đo](TEST-REPORT.md). `preview.html` chạy fixture giả 
 - Cấu hình cặp mTLS ban đầu là bước quản trị tệp có xác thực. Config Flow không tự truy cập khóa riêng trên TV và không tạo lại cặp.
 - Kết nối TV đặt thời gian chờ 5 giây cho thao tác mạng. Khi HA khởi động trước TV, mục đã lưu sẽ chờ và thử lại. Nếu chưa thấy bảng, kiểm tra trạng thái tích hợp, IP, tệp ghép cặp, quyền đọc khóa và đồng hồ hai máy. Chọn **Reload** khi TV sẵn sàng.
 - Sau nâng cấp, tải lại trang HA để dùng JavaScript mới. Nếu vị trí hoặc trạng thái hiển thị khác dự kiến, kiểm tra cả thiết lập thanh bên cá nhân và tùy chỉnh bảng của HA.
-- Không có thử nghiệm Home Assistant production, HACS/Marketplace install từ GitHub, TV, hay HA frontend đầy đủ trong lần xác minh này.
+- Bản sửa 1.1.1 chưa có thử nghiệm cài mới qua Marketplace trên HAOS gia đình, HA production, TV hay HA frontend đầy đủ. Kiểm tra loader bằng thư mục cấu hình mới và Core 2026.12.3 cục bộ không thay thế nghiệm thu trên máy thật.
 
 ## Tham chiếu
 

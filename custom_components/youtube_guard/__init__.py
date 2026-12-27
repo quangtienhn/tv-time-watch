@@ -14,6 +14,7 @@ from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
+from homeassistant.helpers import device_registry
 
 from .client import Client, PairingError, address, connect, valid_command
 from .const import CONF_SIDEBAR, DOMAIN, MODULE, NAME, PANEL, VERSION
@@ -121,6 +122,19 @@ def _panel(hass, entry, runtime):
     runtime.panel = hass.data[frontend.DATA_PANELS][PANEL]
 
 
+@callback
+def _register_device(hass, entry):
+    """Register the paired TV once; the Marketplace service device is separate."""
+    return device_registry.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, entry.unique_id or DOMAIN)},
+        name=NAME,
+        manufacturer="LG",
+        model="LG TV (webOS)",
+        configuration_url=f"homeassistant://config/integrations/integration/{DOMAIN}",
+    )
+
+
 async def _options_changed(hass, entry):
     runtime = getattr(entry, "runtime_data", None)
     if not runtime or hass.data[DOMAIN].active is not runtime:
@@ -165,6 +179,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry[Runtime]) ->
     if routes.active:
         raise ConfigEntryError("YGuard already active")
     runtime = Runtime(client, module)
+    _register_device(hass, entry)
     _panel(hass, entry, runtime)
     entry.runtime_data = routes.active = runtime
     entry.async_on_unload(entry.add_update_listener(_options_changed))
