@@ -1,0 +1,59 @@
+{
+  "title": "TV Time Watch",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Kết nối TV Time Watch",
+        "description": "Bật TV và nhập địa chỉ IPv4 nội bộ. TV Time Watch dùng lại kết nối đã ghép. Lần đầu, bạn sẽ xác nhận trên TV.",
+        "data": {"host": "Địa chỉ IPv4 của TV", "replace": "Ghép lại và thay kết nối cũ sau khi xác nhận"}
+      },
+      "reconfigure": {
+        "title": "Kiểm tra lại kết nối TV",
+        "description": "Giữ kết nối hiện tại để kiểm tra lại. Nếu địa chỉ TV đã đổi hoặc chứng chỉ hết hạn, chọn ghép lại. Bạn sẽ cần xác nhận trên TV.",
+        "data": {"host": "Địa chỉ IPv4 của TV", "replace": "Ghép lại và thay kết nối cũ sau khi xác nhận"}
+      },
+      "pair": {
+        "title": "Cho phép ghép trên TV",
+        "description": "Trên TV, mở **TV Time Watch**, nhập PIN phụ huynh và chọn **Ghép HA**. Kiểm tra **{host}** có trong danh sách IP rồi tiếp tục ở đây trong 90 giây. Nếu IP sai, hủy và nhập lại. Nếu thiếu nút này, cập nhật đồng bộ ứng dụng và bộ theo dõi trên TV."
+      },
+      "confirm": {
+        "title": "Đối chiếu hai màn hình",
+        "description": "**{code}**\n\nSo cả 8 nhóm trên TV. Nếu trùng khớp, chọn **Mã trùng · Cho phép** trên TV, giữ màn hình đó mở rồi xác nhận ở đây. Kết nối HA cũ sẽ được thay thế. Nếu khác, hủy ở cả hai nơi.",
+        "data": {"approved": "Tôi đã đối chiếu đủ 8 nhóm và cho phép trên TV"}
+      }
+    },
+    "error": {
+      "invalid_host": "Nhập địa chỉ IPv4 nội bộ, không kèm giao thức hoặc cổng.",
+      "pair_unavailable": "Chưa kết nối được. Kiểm tra địa chỉ, bật Ghép HA trên TV rồi thử lại.",
+      "pair_address": "Địa chỉ chưa khớp IP riêng đang dùng trên TV. Nhập một trong các IP hiển thị trên TV.",
+      "pair_failed": "Không tạo hoặc gửi được yêu cầu. Hủy ghép trên TV, kiểm tra đồng hồ hai máy rồi mở Ghép HA lại.",
+      "unsafe_files": "Dùng thư mục riêng và tệp thường. Chỉ chủ sở hữu được đọc khóa. Không dùng liên kết.",
+      "invalid_files": "Không đọc được chứng chỉ, khóa hoặc CA. Kiểm tra cặp ghép và quyền truy cập.",
+      "tls_error": "Xác thực thất bại. Kiểm tra IP của TV, chứng chỉ và giờ trên cả hai thiết bị.",
+      "cannot_connect": "Chưa kết nối được. Bật TV, chờ bộ theo dõi khởi chạy rồi thử lại.",
+      "invalid_response": "Thiết bị không trả về trạng thái TV Time Watch hợp lệ."
+    },
+    "abort": {
+      "already_configured": "TV Time Watch đã được cài đặt. Chọn Cấu hình lại để thay địa chỉ.",
+      "already_in_progress": "Đang thiết lập TV Time Watch ở một cửa sổ khác.",
+      "pair_cancelled": "Đã hủy. Chọn Hủy trên TV để đóng cửa sổ ghép nối.",
+      "pair_expired": "Đã hết thời gian. Mở Ghép HA trên TV rồi thiết lập lại.",
+      "pair_incomplete": "Chưa xác minh được kết nối. Kiểm tra giờ và mạng, nhập lại IP để kiểm tra kết nối trước khi ghép lại. Chỉ xác nhận ở đây sau khi đã cho phép trên TV.",
+      "invalid_host": "Cần địa chỉ IPv4 nội bộ trong cấu hình cũ.",
+      "reconfigure_successful": "Đã xác minh kết nối TV."
+    }
+  },
+  "options": {"step": {"init": {
+    "title": "Điều hướng TV Time Watch",
+    "description": "Ẩn lối tắt vẫn giữ kết nối và giới hạn trên TV. Quản trị viên có thể mở /tv-time-watch.",
+    "data": {"show_in_sidebar": "Hiện TV Time Watch trên thanh bên"}
+  }}},
+  "exceptions": {
+    "missing_files": {"message": "Chưa có kết nối TV Time Watch. Chọn Cấu hình lại để ghép với TV."},
+    "unsafe_files": {"message": "Kiểm tra quyền và loại tệp trong thư mục ghép cặp TV Time Watch."},
+    "invalid_files": {"message": "Không đọc được cặp TV Time Watch. Kiểm tra tệp và quyền truy cập."},
+    "tls_error": {"message": "Xác thực chứng chỉ thất bại. Kiểm tra IP, cặp ghép và giờ trên hai thiết bị."},
+    "cannot_connect": {"message": "TV Time Watch chưa kết nối được TV. Home Assistant sẽ thử lại."},
+    "invalid_response": {"message": "TV không trả về trạng thái TV Time Watch hợp lệ."}
+  }
+}

@@ -23,7 +23,7 @@ from homeassistant.components.http import HomeAssistantHTTP
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry, entity_registry, frame, translation
 
-from custom_components import youtube_guard as guard
+from custom_components import tv_time_watch as integration
 
 
 async def headers(hass, admin):
@@ -56,10 +56,10 @@ async def core(folder):
         hass.http.register_view(config_views.ConfigManagerFlowResourceView(hass.config_entries.flow))
         hass.http.register_view(config_views.OptionManagerFlowIndexView(hass.config_entries.options))
         hass.http.register_view(config_views.OptionManagerFlowResourceView(hass.config_entries.options))
-        component = (await loader.async_get_custom_components(hass))[guard.DOMAIN]
+        component = (await loader.async_get_custom_components(hass))[integration.DOMAIN]
         assert component.config_flow and component.single_config_entry
         # Do not start discovery, external HTTP listeners, frontend downloads or a production profile.
-        hass.config.components.update({"http", "panel_custom", "frontend", guard.DOMAIN})
+        hass.config.components.update({"http", "panel_custom", "frontend", integration.DOMAIN})
         await hass.async_start()
         yield hass
     finally:

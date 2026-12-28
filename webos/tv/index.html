@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src http://127.0.0.1:17831; img-src 'self' http://127.0.0.1:17831; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+  <title>TV Time Watch</title>
+  <link rel="stylesheet" href="screen.css">
+</head>
+<body>
+  <div id="landscape"></div>
+  <header><div class="brand"><svg viewBox="0 0 44 44" fill="none" aria-hidden="true"><rect x="2" y="5" width="40" height="30" rx="6" stroke="currentColor" stroke-width="3"/><path d="M22 12v9l7 4M14 40h16" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>TV Time Watch</div><div id="badge">Đang kết nối</div></header>
+  <main id="gate">
+    <section class="intro">
+      <div class="eyebrow" id="reason">QUẢN LÝ THỜI GIAN</div>
+      <h1 id="title">Giờ xem của gia đình</h1>
+      <p id="message">Đang đọc trạng thái trên TV…</p>
+      <div id="meters" hidden>
+        <div><label>Phiên này còn</label><b id="session"></b></div>
+        <div><label>Hôm nay còn</label><b id="daily"></b></div>
+      </div>
+      <button class="back" id="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v11h-6v-7H9v7H3Z"/></svg>Về Home</button>
+    </section>
+    <section id="card" class="card">
+      <h2 id="prompt">Mã PIN phụ huynh</h2>
+      <div id="dots" aria-label="Mã gồm sáu số"></div>
+      <div id="keypad"></div>
+      <div id="notice" role="status"></div>
+    </section>
+  </main>
+  <main id="admin" hidden>
+    <section><h2>Quản lý thời gian</h2><p id="summary"></p><div id="actions"></div>
+      <div class="row"><button id="changePin">Đổi PIN</button><button id="pair">Ghép HA</button><button id="leave">Thoát quản trị</button></div>
+      <div id="feedback" role="status"></div>
+    </section>
+    <section class="card form">
+      <div id="settings"></div>
+      <label class="field" for="text">Lời nhắc trên màn hình khóa</label>
+      <input id="text" maxlength="120" autocomplete="off">
+      <button class="primary" id="save">Lưu cài đặt</button>
+    </section>
+  </main>
+  <main id="pairing" hidden>
+    <section class="intro">
+      <div class="eyebrow">HOME ASSISTANT</div>
+      <h2 id="pairTitle">Ghép TV Time Watch</h2>
+      <p id="pairHelp"></p>
+      <div class="row"><button id="cancelPair">Hủy</button><button id="approvePair" hidden>Mã trùng · Cho phép</button></div>
+    </section>
+    <section class="card">
+      <label for="pairIp">Địa chỉ TV</label>
+      <output id="pairIp"></output>
+      <output id="pairCode"></output>
+      <div id="pairTime"></div>
+    </section>
+  </main>
+  <footer><span><b>← ↑ ↓ →</b> Di chuyển</span><span><b>OK</b> Chọn</span><span><b>↩</b> Quay lại</span></footer>
+  <script src="screen.js"></script>
+</body>
+</html>

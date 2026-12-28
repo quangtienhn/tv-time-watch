@@ -1,6 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="YGuard">
-  <path fill="#087873" d="M64 0C78 1 103 10 121 18Q128 21 128 30V53C128 89 98 116 68 127Q64 129 60 127C30 116 0 89 0 53V30Q0 21 7 18C25 10 50 1 64 0Z"/>
-  <path fill="#075C60" d="M64 0V128C97 117 128 90 128 53V30Q128 21 121 18C103 10 78 1 64 0Z"/>
-  <path fill="none" stroke="#FFF" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" d="M32 38L64 68V94M64 68L89 43"/>
-  <circle cx="94" cy="38" r="12" fill="#FFCA72"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="TV Time Watch">
+  <rect width="128" height="128" rx="28" fill="#076863"/>
+  <g fill="none" stroke-linecap="round" stroke-width="9">
+    <rect x="17" y="22" width="94" height="66" rx="12" stroke="#fff"/>
+    <path d="M43 105h42" stroke="#fff"/>
+    <path d="M64 37v19l16 9" stroke="#ffd087"/>
+  </g>
 </svg>

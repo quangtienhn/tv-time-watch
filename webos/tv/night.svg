@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080">
+ <defs><linearGradient id="s" x2="0" y2="1"><stop stop-color="#111331"/><stop offset=".64" stop-color="#5059a1"/><stop offset="1" stop-color="#bca8d3"/></linearGradient><pattern id="stars" width="350" height="280" patternUnits="userSpaceOnUse"><g fill="#fff4d2"><circle cx="45" cy="67" r="2"/><circle cx="225" cy="34" r="2.5"/><circle cx="92" cy="211" r="1.3"/><circle cx="274" cy="136" r="1.3"/><circle cx="119" cy="144" r="1.8"/><circle cx="216" cy="190" r="1.6"/></g></pattern></defs>
+ <rect width="1920" height="1080" fill="url(#s)"/><rect width="1920" height="850" fill="url(#stars)"/>
+ <path fill="#fff2c3" d="M1136 220a123 123 0 1 0 78 193A126 126 0 0 1 1136 220"/>
+ <path fill="#424681" d="M0 511 457 406 624 633 983 470 1266 789 1555 474 1920 604V1080H0Z"/>
+ <path fill="#2b335c" d="M0 501 252 620 485 554 936 754 1348 543 1775 800 1920 598V1080H0Z"/>
+ <path fill="#111e42" d="M0 674Q512 540 952 877Q1474 656 1920 719V1080H0Z"/>
+</svg>

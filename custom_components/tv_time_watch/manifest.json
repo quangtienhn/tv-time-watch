@@ -1,0 +1,16 @@
+{
+  "domain": "tv_time_watch",
+  "name": "TV Time Watch",
+  "codeowners": ["@quangtienhn"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http", "panel_custom"],
+  "documentation": "https://github.com/quangtienhn/tv-time-watch#readme",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "connectivity": ["network"],
+  "categories": ["media_entertainment.tv_streaming"],
+  "issue_tracker": "https://github.com/quangtienhn/tv-time-watch/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "1.2.0"
+}

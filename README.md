@@ -1,106 +1,36 @@
-# YGuard for Home Assistant
+# TV Time Watch 1.2.0
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="custom_components/youtube_guard/brand/dark_logo.png">
-  <img src="custom_components/youtube_guard/brand/logo.png" alt="YGuard" width="220">
+  <source media="(prefers-color-scheme: dark)" srcset="custom_components/tv_time_watch/brand/dark_logo.png">
+  <img src="custom_components/tv_time_watch/brand/logo.png" alt="TV Time Watch" width="260">
 </picture>
 
-YGuard cho phép quản trị viên Home Assistant (HA) xem thời gian còn lại, đổi hạn mức và cấp thêm phút xem YouTube. TV LG lưu thời gian đã dùng và áp dụng giới hạn ngay cả khi mất kết nối HA.
+Phụ huynh chọn ứng dụng trên TV LG, đặt thời gian cho mỗi phiên và cho cả ngày. TV tự đếm và áp dụng giới hạn khi Home Assistant (HA) mất kết nối. Bảng quản trị HA hiển thị ứng dụng đang mở, cho phép khóa, mở khóa và cấp thêm phút.
 
-**[Tải YGuard 1.1.2](https://github.com/quangtienhn/yguard/releases/tag/v1.1.2)** · [ZIP cài thủ công trên HA](https://github.com/quangtienhn/yguard/releases/download/v1.1.2/yguard-1.1.2.zip) · [Hướng dẫn nâng cấp](MIGRATION.md)
+**Bản 1.2.0 yêu cầu cài mới cả hệ thống.** Nếu TV đã hiển thị tên TV Time Watch từ một lần thử trước, hãy kiểm tra ID gói. Cùng tên và số phiên bản vẫn có thể là hai bộ cài khác nhau. ZIP HA riêng lẻ không điều khiển được monitor thử nghiệm cũ. Dự trù thời gian bảo trì có người lớn giám sát: trong lúc đổi bộ cài, giới hạn có thể tạm ngừng.
 
-Lần đầu ghép nối, bạn nhập IP và xác nhận mã trên hai màn hình. YGuard tự tạo, lưu và kiểm tra chứng chỉ. **Nếu HA đang kết nối được, giữ nguyên thư mục ghép cặp và chỉ nâng cấp phần HA.**
+**[Tải bản phát hành](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.2.0)** · [Cài mới](CLEAN-INSTALL.md) · [Định danh thay đổi](IDENTIFIERS.md) · [Xử lý sự cố và quay lui](TROUBLESHOOTING.md) · [Kết quả kiểm thử](TEST-REPORT.md)
 
-## Tương thích
+| Thành phần | Tệp tải | Vai trò |
+|---|---|---|
+| Home Assistant | [tv-time-watch-1.2.0.zip](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.2.0/tv-time-watch-1.2.0.zip) | Giải nén dưới `/config`, tạo `custom_components/tv_time_watch/` |
+| LG webOS | [com.local.tvtimewatch_1.2.0_all.ipk](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.2.0/com.local.tvtimewatch_1.2.0_all.ipk) | Màn hình PIN và quản trị tại TV |
+| Monitor | [tv-time-watch-monitor-1.2.0.tar.gz](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.2.0/tv-time-watch-monitor-1.2.0.tar.gz) | Theo dõi ứng dụng, lưu hạn mức, giao tiếp mTLS và mẫu khởi động |
 
-- Mức tối thiểu khai báo trong HACS: Home Assistant Core **2026.10.0**. Đã chạy kiểm thử bản sửa trên **2026.12.3**.
-- Ghép mới: TV đã có **Giờ xem 1.0.1**, bộ theo dõi **1.0.1-rc.1** và PIN phụ huynh. HA và TV cần liên lạc được qua mạng nội bộ. Gói Marketplace chỉ cài phần HA.
-- Gói TV dành cho quản trị viên đã có môi trường webOS tương thích và phương án hoàn tác. Đã thử trên LG 65QNED80SRA, webOS `10.3.2-33`, Node `16.20.2`. Cần đồng bộ ứng dụng, monitor và mục tự chạy kiểm tra đúng phiên bản. Cài riêng IPK có thể khiến monitor cũ không khởi động. Xem [phạm vi nghiệm thu](https://github.com/quangtienhn/yguard/releases/download/v1.1.2/YGUARD-1.1.2-REAL-TV-ACCEPTANCE.md).
-- Kết nối đã ghép với monitor `1.0.0-rc.2` tiếp tục dùng được. Bản TV này chưa có nút **Ghép HA**. Nếu thiếu nút, cần người quản trị TV cập nhật ứng dụng và bộ theo dõi cùng nhau trước khi ghép mới.
-- Một tài khoản quản trị HA, kết nối HTTPS và trình duyệt hiện đại. Bảng điều khiển dùng tiếng Việt; biểu mẫu cấu hình có tiếng Việt và tiếng Anh.
+## Trước khi cài
 
-## Cài tệp tích hợp
+- Cần quyền quản trị HA và quyền quản trị hợp lệ trên TV có Homebrew. Bản này kiểm tra đúng webOS `10.3.2-33`, Node `16.20.2` và bố cục thư mục trong hướng dẫn. Mức tối thiểu khai báo cho HA Core là `2026.10.0`. Hỗ trợ một TV cho mỗi hệ thống HA.
+- Đọc [hướng dẫn cài mới](CLEAN-INSTALL.md) trước khi gỡ bất kỳ thành phần nào. Tải đủ tệp và [kiểm tra SHA-256](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.2.0/SHA256SUMS). Cài IPK không cài monitor. Không có trình tự động gỡ, cài, ghép hay chuyển dữ liệu cũ.
+- **Chưa xác minh trên TV thật và HAOS với các định danh mới.** Đã kiểm tra trên HA Core cô lập, TLS qua loopback, hệ thống tệp thử và mô phỏng webOS. Bắt đầu trên thiết bị thử có đường phục hồi.
 
-Chọn **một** cách dưới đây. Cần cài tệp trước khi tìm **YGuard** trong **Add integration**. Địa chỉ kho cho HACS và Marketplace: `https://github.com/quangtienhn/yguard`.
+## Sử dụng
 
-### HACS trên HA trước 2026.11
+1. Sau khi ghép, vào **TV Time Watch** trên thanh bên hoặc `/tv-time-watch`. Tùy chọn **Configure** cho phép ẩn lối tắt. Chỉ quản trị viên dùng được bảng và API.
+2. Mở ứng dụng trên TV. Chọn **Thêm ứng dụng này**, chọn gợi ý hoặc nhập ID webOS chính xác. Có thể đặt tên và bật/tắt từng dòng. Chọn **Lưu danh sách**. Tối đa 12 ứng dụng; danh sách rỗng sẽ không giới hạn ứng dụng nào.
+3. Kiểm tra **30 phút/phiên, 70 phút/ngày, bước cấp 10 phút**, điều chỉnh và **Lưu cài đặt**. Mặc định chỉ chọn YouTube, quản lý tắt. Chọn **Bật quản lý** khi đã sẵn sàng. Hãy đối chiếu trạng thái sau mỗi thay đổi.
+4. Chỉ ứng dụng đang ở trước và được chọn mới tính giờ. Tạm dừng video trong ứng dụng vẫn tính giờ. Đổi ứng dụng không làm mới phiên. Bảng đọc lại mỗi 10 giây khi hiển thị. Ngày mặc định đổi lúc 00:00 UTC+7.
+5. **Phiên mới** giữ tổng ngày. **Cấp thêm** chỉ tăng số phút hôm nay. **Mở khóa** chỉ gỡ khóa thủ công. Nếu hết cả phiên và ngày, cấp phút rồi bắt đầu phiên mới. Khi mở khóa hoặc bắt đầu phiên từ TV, ứng dụng có thể được mở lại; vị trí phát phụ thuộc từng ứng dụng.
 
-1. Mở HACS, chọn **⋮ → Custom repositories**.
-2. Nhập URL GitHub repository đã phát hành, chọn loại **Integration**, rồi thêm và cài **YGuard**.
-3. Khởi động lại Home Assistant khi HACS yêu cầu.
-4. Vào **Settings → Devices & services → Add integration → YGuard**.
+## Mã nguồn
 
-### Marketplace trên HA từ 2026.11
-
-1. Vào **Settings → Marketplace → Add from link** và kết nối GitHub khi được yêu cầu. Từ 2026.11, [Marketplace thay thế HACS](https://www.hacs.xyz/docs/marketplace/).
-2. Nhập repository GitHub công khai đã phát hành và chọn **Integration** nếu Marketplace yêu cầu.
-3. Cài YGuard. Nếu yêu cầu thì khởi động lại Home Assistant.
-4. Vào **Settings → Devices & services → Add integration → YGuard**.
-
-### Cài thủ công
-
-1. Kiểm tra SHA-256 của `yguard-1.1.2.zip` với `SHA256SUMS` từ nguồn tin cậy. ZIP cài đặt chỉ có `custom_components/youtube_guard/`. Gói `-repository.zip` dành cho người phát hành.
-2. Giải nén thư mục đó vào thư mục cấu hình HA. Kết quả phải là `/config/custom_components/youtube_guard/manifest.json`, không lồng thêm một lớp `custom_components`.
-3. Giữ nguyên dữ liệu đang có. Đặt bản sao tích hợp bên ngoài `custom_components/` để HA không nạp hai bản cùng domain.
-4. Kiểm tra cấu hình và khởi động lại HA Core khi có thể gián đoạn dịch vụ. Nếu đã có YAML, đợi nhập tự động. Cài mới thì làm theo phần Ghép TV lần đầu.
-
-## Ghép TV lần đầu
-
-1. Mở **Settings → Devices & services → Add integration → YGuard**. Bật TV, nhập IPv4 nội bộ của TV. Nếu đã ghép, HA tự kiểm tra kết nối.
-2. Khi HA yêu cầu, mở **Giờ xem** trên TV, nhập PIN phụ huynh **trên TV** rồi chọn **Ghép HA**. Kiểm tra IP đã nhập có trong danh sách hiển thị trên TV và tiếp tục ở HA. Cửa sổ ghép mở tối đa 90 giây. Nếu sai IP, hủy và nhập lại.
-3. So cả tám nhóm ký tự. Nếu khác nhau hoặc có yêu cầu lạ, **hủy trên cả hai máy**. Nếu trùng, chọn **Mã trùng · Cho phép** trên TV. Đợi TV hiện **Xác nhận trên HA**. Giữ màn hình này mở, đánh dấu đã đối chiếu và xác nhận ngay trên HA. Kết nối mới sẽ thay kết nối HA cũ của TV.
-4. Chờ YGuard kiểm tra kết nối hai chiều rồi mở bảng. Nếu bị ngắt, nhập lại IP để kiểm tra trước khi ghép lại. Với mục đã lưu, dùng **Reconfigure**. Khi đổi IP hoặc chứng chỉ hết hạn, chọn **Ghép lại** và xác nhận như trên.
-
-Không cần SSH, tải khóa lên hay chép tệp. YGuard không hỏi PIN phụ huynh trong biểu mẫu HA. Bảo vệ tài khoản quản trị và bản sao lưu HA. [Chi tiết bảo mật](SECURITY.md).
-
-## Sử dụng bảng YGuard
-
-Trong **Devices & services → YGuard → Configure**, bật hoặc tắt **Hiện YGuard trên thanh bên**. Mặc định bật. Khi ẩn, quản trị viên vẫn truy cập `/youtube-guard` và API vẫn hoạt động.
-
-Nếu lệnh chưa được xác nhận, chọn **Đọc lại từ TV** để kiểm tra trước khi thao tác tiếp. Nút này thay bản đang sửa bằng dữ liệu TV. Khi bảng đang mở và hiển thị, YGuard đọc trạng thái mỗi 10 giây.
-
-**Phiên mới** đặt lại thời gian đã dùng trong phiên và giữ tổng trong ngày. **Cấp thêm** tăng hạn mức hôm nay. Nếu cả hai đã hết, cấp phút trước rồi bắt đầu phiên mới. **Mở khóa** gỡ khóa thủ công; hạn mức vẫn áp dụng. **Tạm tắt** dừng quản lý trên TV.
-
-Trong **Cài đặt trên TV**, có thể thay đổi hạn mức, giờ làm mới theo UTC+7, số phút mặc định mỗi lần cấp, ảnh nền, hiển thị thời gian và lời nhắc. Chọn **Lưu cài đặt** để áp dụng. Đặt lại PIN bằng hai ô nhập riêng qua HTTPS. Khi điều khiển từ nhiều thiết bị, TV dùng `instance` và `version` để từ chối lệnh cũ. Bảng không tự gửi lại lệnh ghi.
-
-## Chuyển từ cấu hình YAML hiện tại
-
-YGuard tự nhập địa chỉ từ mục `youtube_guard:` thành một Config Entry, giữ nguyên cặp chứng chỉ và `configuration.yaml`. Chỉ bỏ YAML sau khi HA đã nạp mục tích hợp và bảng hiển thị đúng. [Các bước nâng cấp và phục hồi](MIGRATION.md).
-
-## Chạy kiểm tra ở repository phát hành
-
-Với Python có Home Assistant Core 2026.12.3 và Node.js 24:
-
-```sh
-python -B tests/flows.py
-python -B tests/package.py --check
-node --check custom_components/youtube_guard/panel.js
-node --check tests/panel.js
-```
-
-Xem [kết quả đã đo](TEST-REPORT.md). `preview.html` chạy fixture giả cục bộ, không có quyền truy cập TV, Home Assistant thật, mạng hoặc thông tin đăng nhập. Không dán PIN production vào bản xem thử.
-
-## Phát hành
-
-- Thay URL và owner trong `manifest.json`, `README.md`, tests và workflow chỉ sau khi xác nhận repository.
-- Chạy `python -B tools/release.py` để tạo `dist/1.1.2/yguard-1.1.2.zip`, `yguard-1.1.2-repository.zip` và `SHA256SUMS`.
-- Gói source ZIP giải nén thành cấu trúc standalone cho root GitHub/HACS: `hacs.json`, `custom_components/`, workflows và tài liệu.
-- Khi đẩy thẻ đúng phiên bản, GitHub Actions chạy kiểm tra và tạo **bản nháp** kèm hai ZIP và `SHA256SUMS`. Người có thẩm quyền duyệt và công bố riêng.
-- Làm theo [release checklist](RELEASE-CHECKLIST.md). Workflow và gói không cài lên TV, HA hay đăng repository từ máy local.
-
-## Giới hạn đã biết
-
-- Mỗi hệ thống HA hỗ trợ một TV và một cặp mTLS. YGuard đăng ký một thiết bị và hiển thị trạng thái trong bảng quản trị. Phiên bản này không tạo entity cảm biến hay công tắc riêng.
-- Mỗi lần cấp có hiệu lực 365 ngày. Cần phụ huynh phê duyệt khi ghép lại; HA không tự thay cặp khi lỗi kết nối.
-- Kết nối TV đặt thời gian chờ 5 giây cho thao tác mạng. Khi HA khởi động trước TV, mục đã lưu sẽ chờ và thử lại. Nếu chưa thấy bảng, kiểm tra trạng thái tích hợp, IP, tệp ghép cặp, quyền đọc khóa và đồng hồ hai máy. Chọn **Reload** khi TV sẵn sàng.
-- Sau nâng cấp, tải lại trang HA để dùng JavaScript mới. Nếu vị trí hoặc trạng thái hiển thị khác dự kiến, kiểm tra cả thiết lập thanh bên cá nhân và tùy chỉnh bảng của HA.
-- Đã ghép TV thật với HA Core thử nghiệm, kiểm tra tải lại, tắt/bật TV và điều khiển qua mTLS. Lần ghép đầu chưa hoàn tất, lần thử lại thành công. Khi TV nghỉ, trạng thái có thể tạm báo chưa sẵn sàng trong lúc monitor nối lại. Chưa kiểm tra bản này trên HAOS gia đình.
-
-## Tham chiếu
-
-- [Migration từ YAML](MIGRATION.md)
-- [Thiết kế ghép chứng chỉ](YGUARD-CERTIFICATE-SETUP-REDESIGN-REPORT.md)
-- [Báo cáo bảo mật](SECURITY.md)
-- [Test report](TEST-REPORT.md)
-- [Release checklist](RELEASE-CHECKLIST.md)
-- [Lịch sử thay đổi](CHANGELOG.md)
+[Kho chính thức](https://github.com/quangtienhn/tv-time-watch) · [Ghi chú phát hành](RELEASE-NOTES.md) · [Bảo mật](SECURITY.md) · [Quy trình build](RELEASE-CHECKLIST.md). Tệp **Source code** tự động của GitHub dành cho nhà phát triển. Người cài HA chọn đúng ZIP ở bảng trên.

@@ -1,44 +1,39 @@
-name: Draft YGuard release
+name: Draft TV Time Watch release
 
+# Explicit dispatch on an existing tag. No automatic publish or replacement.
 on:
-  push:
-    tags: ["v*.*.*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   check:
+    if: github.ref_type == 'tag'
     uses: ./.github/workflows/check.yml
-  release:
+  draft:
     needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.14"
-      - name: Verify tag and package
+          python-version: '3.14'
+      - name: Build and verify the selected tag
         run: |
-          VERSION=$(python -c 'import json; print(json.load(open("custom_components/youtube_guard/manifest.json"))["version"])')
-          test "$GITHUB_REF_NAME" = "v$VERSION"
+          test "$GITHUB_REF_NAME" = v1.2.0
           python -B tools/release.py
-          python -B tests/package.py
-      - name: Attach files to an unpublished draft
+          python -B tools/release.py --verify
+          (cd "dist/1.2.0/$GITHUB_SHA" && sha256sum -c SHA256SUMS)
+      - name: Create a draft for review
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=${GITHUB_REF_NAME#v}
-          gh release create "$GITHUB_REF_NAME" \
-            --draft \
-            --verify-tag \
-            --title "YGuard $VERSION" \
-            --notes-file CHANGELOG.md \
-            "dist/$VERSION/yguard-$VERSION.zip" \
-            "dist/$VERSION/yguard-$VERSION-repository.zip" \
-            "dist/$VERSION/SHA256SUMS"
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title 'TV Time Watch 1.2.0' --notes-file RELEASE-NOTES.md \
+            "dist/1.2.0/$GITHUB_SHA/"*

@@ -1,46 +1,23 @@
-# Checklist GitHub/HACS/Marketplace YGuard 1.1.2
+# TV Time Watch 1.2.0 · Tái tạo và xác minh gói
 
-## Trước khi phát hành
+Chạy từ thư mục gốc **bản clone Git sạch**, Python 3.14, HA Core `2026.12.3`, `idna==3.20`, Ruff `0.17.8`, Node 24, `sh` và `flock` (hoặc Git for Windows). Xem phiên bản trong [.github/workflows/check.yml](.github/workflows/check.yml). Mọi bài kiểm tra thiết bị bên dưới dùng dữ liệu giả và thư mục riêng.
 
-- [ ] Chủ sở hữu xác nhận phiên bản và kho đích `quangtienhn/yguard`.
-- [ ] Xác nhận quyền công khai mã, tài liệu, thương hiệu và giấy phép. `LICENSE` giữ thông báo MIT của dự án gốc; xác nhận cách ghi tác giả cho bản tách trước khi phát hành.
-- [ ] Chọn source branch/tag; không cherry-pick/merge thay đổi chưa duyệt trong project cha.
-- [ ] Bảo toàn gói RC2 và dữ liệu thật. Kiểm tra ứng dụng TV 1.0.1, monitor 1.0.1-rc.1 và mục khởi động cùng bản. Kiểm thử đồng bộ trên TV trước khi giới thiệu ghép mới.
-- [ ] Kiểm tra `yguard-1.1.2-repository.zip` có root `custom_components/youtube_guard`, `hacs.json`, README, tests và workflows.
-- [ ] Xác thực `manifest.json`: domain, version, code owner, docs/issue URL đều trỏ repository đã tạo.
-- [ ] Kiểm tra GitHub topic phù hợp (`home-assistant`, `hacs`, `custom-component`), mô tả rõ ràng; bật issues và private security advisories/disclosure process nếu hỗ trợ.
+```sh
+git rev-parse HEAD
+git status --short
+python -B -m ruff check --no-cache custom_components tests tools webos/test
+node --test webos/test/*.test.cjs
+python -B tests/flows.py
+python -B webos/test/ha_runtime.py
+python -B webos/test/ha_pairing.py
+python -B tools/release.py
+python -B tools/release.py --verify
+python -B tests/package.py
+(cd "dist/1.2.0/$(git rev-parse HEAD)" && sha256sum -c SHA256SUMS)
+```
 
-## CI và gói
-
-- [ ] CI xanh với Home Assistant Core 2026.12.3, Python 3.14, test flow, package, syntax JS và lint. Đối chiếu 2026.10.4 và kiểm thử mTLS liên thông trong dự án Guard.
-- [ ] Xem full diff và test output; không để GitHub Action đính kèm secret/log/PII.
-- [ ] `python -B tools/release.py --check` đạt; `python -B tests/package.py --check` đạt.
-- [ ] Local `python -B tools/release.py` tạo đúng file `dist/1.1.2/yguard-1.1.2.zip`, `yguard-1.1.2-repository.zip`, `SHA256SUMS`.
-- [ ] So hash với `SHA256SUMS`; giải nén thử cả ZIP và xem từng đường dẫn.
-- [ ] Xác nhận ZIP có đúng 15 tệp chạy, gồm `pairing.py`, không có dữ liệu ghép cặp.
-- [ ] Không tạo tag/release cho tới khi owner chấp thuận.
-
-## Tạo Release bằng người có thẩm quyền
-
-- [ ] Merge source reviewed vào default branch của repository standalone.
-- [ ] Tạo annotated tag `v1.1.2` trên commit đã test. Workflow chạy kiểm tra, so thẻ với manifest và chỉ tạo bản nháp (`--draft`).
-- [ ] Review GitHub Actions run và release notes trước khi công bố.
-- [ ] Đối chiếu hai ZIP do CI tạo với bản đã thử. Đính kèm riêng IPK, monitor, báo cáo thiết kế và báo cáo nghiệm thu đã loại bỏ dữ liệu riêng. Mở rộng `SHA256SUMS` để bao phủ cả sáu tệp trước khi công bố.
-- [ ] Kiểm tra đường tải, SHA-256 và `hacs.json`. HACS đọc cây nguồn của thẻ/nhánh, không dùng chế độ `zip_release`. Xem [quy định cấu trúc](https://www.hacs.xyz/docs/publish/integration/) và [yêu cầu chung](https://www.hacs.xyz/docs/publish/start/).
-- [ ] Trên HA lab sạch, add repo trong Marketplace (2026.11+) hoặc HACS (trước 2026.11), cài integration rồi xác nhận **Add Integration → YGuard**.
-
-## Nghiệm thu cài đặt sau phát hành
-
-- [ ] Chỉ dùng pair staging mới/có phép; không dùng production pair cho lab.
-- [ ] Cài sạch từ IP, hủy khi mã khác, chấp nhận khi trùng đủ, thử mất kết nối giữa lúc ghép, tải lại và khởi động lại. Xác minh quyền lưu khóa HAOS và TV, cổng 17823 đóng sau ghép/hủy/hết hạn.
-- [ ] Test Add Integration với chứng chỉ đúng, sai CA, offline, timeout và member account.
-- [ ] Test sidebar ẩn/hiện qua reload Core; member không thấy panel; admin vẫn mở direct path.
-- [ ] So sánh UI sáng/tối ở desktop và mobile, đọc kiểm tra keyboard/focus.
-- [ ] Xác minh extension update giữ nguyên pair, YAML migration không tạo entry trùng và không ghi đè file.
-- [ ] Xem log HA, backup, uninstall behavior trước khi đề xuất production deployment.
-
-## Phạm vi gói
-
-- Giữ IPK và monitor ở phần tệp đính kèm riêng. HACS, Marketplace và ZIP tích hợp chỉ cài phần HA.
-- Không đưa hồ sơ thử, cấu hình thật, dữ liệu ghép nối, bản sao lưu, nhật ký vận hành hay công cụ quản trị riêng vào Git hoặc tệp phát hành.
-- Chỉ công bố sau khi kiểm tra tag, CI, kết quả TV, ghi chú phát hành và từng tệp tải xuống.
+- `--check` trên `tools/release.py` và `tests/package.py` chỉ kiểm tra trong bộ nhớ hoặc thư mục thử. Không dùng nó thay cho kiểm tra tệp cuối. Gói xuất vào `dist/1.2.0/<commit>/`. Công cụ dừng khi có thay đổi chưa commit, đường dẫn bất thường hoặc có tệp xuất khác nội dung. Nén gzip có thể phụ thuộc phiên bản Python/zlib; dùng checksum của chính bản phát hành khi tải.
+- ZIP HA chỉ chứa `custom_components/tv_time_watch/`. IPK và tar dùng danh sách tệp riêng; `installed-ui.json` lấy từ IPK thực, hook ghim SHA-256 manifest của monitor. Không đóng gói dữ liệu, thư mục kiểm thử, thiết lập Git hoặc bản cài trước.
+- Kiểm tra `preview.html` và `node webos/test/ui.cjs` với trình duyệt trên máy thử. Bộ thứ hai chỉ nghe trên `127.0.0.1:17831`, tự dừng sau 10 phút. Không dùng PIN thật.
+- Soát diff, quét bí mật cả Git và tệp đã giải nén, kiểm tra liên kết, giữ `v1.1.2`. Kiểm tra kết quả CI trước khi đưa commit đã duyệt lên `main`. Chỉ tạo tag khi chưa có tag/release trùng tên. Không di chuyển tag đã công bố.
+- Trên tag đã kiểm tra, workflow [tạo bản nháp](.github/workflows/release.yml) có thể chạy thủ công. Nếu đã tạo nháp bằng GitHub CLI thì không chạy lại. So sánh digest của 12 tệp, xác minh commit và nội dung ghi chú trước khi công bố. Sau công bố tải lại từng URL và so checksum. Không có bước triển khai thiết bị.

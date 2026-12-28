@@ -1,0 +1,13 @@
+{
+  "id": "com.local.tvtimewatch",
+  "version": "1.2.0",
+  "vendor": "TV Time Watch",
+  "type": "web",
+  "main": "index.html",
+  "title": "TV Time Watch",
+  "appDescription": "Quản lý thời gian xem chung cho các ứng dụng TV của gia đình",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "iconColor": "#076863",
+  "disableBackHistoryAPI": true
+}

@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from aiohttp.test_utils import TestClient, TestServer
-from core import TEMP, core, guard, headers
+from core import TEMP, core, headers, integration
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -21,8 +21,8 @@ from homeassistant.components.brands import BrandsIntegrationView
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import device_registry, translation
 
-from custom_components.youtube_guard import client, pairing
-from custom_components.youtube_guard.const import CONF_SIDEBAR, DOMAIN, PANEL
+from custom_components.tv_time_watch import client, pairing
+from custom_components.tv_time_watch.const import CONF_SIDEBAR, DOMAIN, PANEL
 
 HOST = "192.168.50.42"
 checks = []
@@ -85,7 +85,7 @@ async def run():
     print("Core", version)
     for ip in (HOST, "172.16.0.1", "172.31.255.254", "10.0.0.1"):
         assert client.address(ip) == ip
-    for ip in (None, 123, True, "127.0.0.1", "::1", "localhost", "10.0.0.1:17822", "http://10.0.0.1",
+    for ip in (None, 123, True, "127.0.0.1", "::1", "localhost", "10.0.0.1:17832", "http://10.0.0.1",
                "169.254.1.1", "172.32.0.1", "1.1.1.1", "0.0.0.0", "192.168.1.500", "::ffff:10.0.0.1"):
         try:
             client.address(ip)
@@ -95,6 +95,51 @@ async def run():
     check(True, "RFC1918 only, four valid and thirteen invalid hosts")
     cleaned = client._status({**sample(), "unexpected": True, "pin": {}, "access": False})
     check(cleaned == sample(), "status projects only the public monitor fields")
+    player = {"id":"org.example.movies", "name":"Phim", "track":True}
+    full = {**sample(), "apps":[player], "foreground":player["id"], "selectable":True}
+    check(client._status(full)==full and "apps" not in cleaned, "1.2 foreground and legacy monitor are distinguished")
+    def select(items):
+        return client.valid_command({"instance":full["instance"], "version":7, "op":"configure", "value":{"apps":items}})
+    long_id = "a" * 64
+    check(select([]) and select([player]) and select([{**player,"id":long_id,"name":long_id}]),
+          "empty selection, named application and full-length ID fallback")
+    for invalid in (None, {}, [player,player], [{"id":"a"}],
+                    [{**player,"id":"p"+str(i)} for i in range(13)],
+                    *[[{**player,"id":v}] for v in (None, 1, "com.webos.tv","com.local.tvtimewatch","org.launcher",
+                                                       "org..test","org.example/hi",long_id+"b","com.homebrew.openlauncher",
+                                                       "com.mbs.communityhome", "COM.MBS.COMMUNITYHOMEHELPER")],
+                    *[[{**player,**v}] for v in ({"name":"\u202eOops"},{"track":1},{"name":"🌱"*17},{"url":"x"})]):
+        assert not select(invalid)
+        try:
+            client._status({**full,"apps":invalid})
+        except ValueError:
+            continue
+        raise AssertionError("invalid application list accepted")
+    check(True, "invalid app IDs, labels, duplicates, extra fields and protected apps refused in both directions")
+    for surface in ("com.mbs.communityhome", "com.mbs.communityhomehelper"):
+        assert client._status({**full,"foreground":surface,"selectable":False})["foreground"] == surface
+        for patch_data in ({"foreground":surface}, {"detected":[surface]}):
+            try:
+                client._status({**full, **patch_data})
+            except ValueError:
+                continue
+            raise AssertionError("launcher exposed as selectable or suggested")
+    check(True, "Community Home and Home Helper are read-only foreground surfaces")
+    for patch_data in ({"foreground":None}, {"foreground":"com.webos.app.home"}, {"selectable":1}):
+        try:
+            client._status({**full, **patch_data})
+        except ValueError:
+            continue
+        raise AssertionError("invalid transition accepted")
+    check(True, "unselectable, absent or malformed foreground fails closed")
+    assert client._status({**full, "detected":[player["id"]]})["detected"] == [player["id"]]
+    for detected in (False, ["app"]*2, ["com.palm.app.home"], [[]], [f"app{i}" for i in range(7)]):
+        try:
+            client._status({**full, "detected":detected})
+        except ValueError:
+            continue
+        raise AssertionError("invalid suggestion list")
+    check(True, "suggestions accept at most six distinct eligible application IDs")
     for invalid in ({"locked": 1}, {"version": 0}, {"message": "🌱"*61}, {"last_reset_date":"2026-11-31"},
                     {"session_used_seconds":float("nan")}, {"instance":""}, {"lock_reason":"other"}):
         try:
@@ -156,18 +201,18 @@ async def run():
     f.mkdir()
     async with core(f) as hass:
         ce = hass.config_entries
-        await guard.async_setup(hass, {})
+        await integration.async_setup(hass, {})
         routes = hass.data[DOMAIN]
         async with TestClient(TestServer(hass.http.app,host="127.0.0.1")) as http:
-            url = "/api/youtube_guard"
+            url = "/api/tv_time_watch"
             admin, user = await headers(hass,True), await headers(hass,False)
             base = "/api/config/config_entries/"
             available = await http.get(base + "flow_handlers", headers=admin)
-            check(DOMAIN in await available.json(), "unfiltered HTTP flow list includes YGuard")
+            check(DOMAIN in await available.json(), "unfiltered HTTP flow list includes TV Time Watch")
             descriptions = await loader.async_get_integration_descriptions(hass)
             item = descriptions["custom"]["integration"][DOMAIN]
-            check(item["name"] == "YGuard" and item["config_flow"] and item["single_config_entry"] and
-                  item["integration_type"] == "device", "Add Integration metadata: YGuard device flow")
+            check(item["name"] == "TV Time Watch" and item["config_flow"] and item["single_config_entry"] and
+                  item["integration_type"] == "device", "Add Integration metadata: TV Time Watch device flow")
             if not version.startswith("2026.10."):
                 check(item["categories"] == ["media_entertainment.tv_streaming"] and item["connectivity"] == ["network"],
                       "Marketplace categories and connectivity")
@@ -180,7 +225,7 @@ async def run():
                   dark_icon.body == (brand_dir / "icon@2x.png").read_bytes() and
                   dark_logo.body == (brand_dir / "dark_logo.png").read_bytes(),
                   "Brands view serves custom icon fallback and dark logo")
-            for language, label in (("en","Show YGuard in the sidebar"), ("vi","Hiện YGuard trên thanh bên")):
+            for language, label in (("en","Show TV Time Watch in the sidebar"), ("vi","Hiện TV Time Watch trên thanh bên")):
                 options_text = await translation.async_get_translations(hass, language, "options", [DOMAIN])
                 setup_text = await translation.async_get_translations(hass, language, "config", [DOMAIN])
                 check(options_text.get(f"component.{DOMAIN}.options.step.init.data.{CONF_SIDEBAR}") == label and
@@ -227,13 +272,15 @@ async def run():
                 check(dict(entry.data)=={"host":HOST} and dict(entry.options)=={CONF_SIDEBAR:True},"minimal entry, visible by default")
                 registry = device_registry.async_get(hass)
                 device = registry.async_get_device_by_identifier((DOMAIN, DOMAIN), entry.entry_id)
-                check(device is not None and device.name == "YGuard" and
+                check(device is not None and device.name == "TV Time Watch" and entry.title == "TV Time Watch" and
                       device.config_entry_id == entry.entry_id and
                       sum(item.config_entry_id == entry.entry_id for item in registry.devices) == 1,
-                      "YGuard registers its own single device")
+                      "TV Time Watch registers its own single device")
                 def panel():
                     return hass.data[frontend.DATA_PANELS][PANEL].to_response()
-                check(panel()["title"]=="YGuard" and panel()["require_admin"] and panel()["show_in_sidebar"],"admin sidebar registration")
+                check(panel()["title"]=="TV Time Watch" and panel()["require_admin"] and panel()["show_in_sidebar"],"admin sidebar registration")
+                check(panels(hass,True)[PANEL]["icon"]=="mdi:television" and
+                      panel()["config"]["_panel_custom"]["module_url"].endswith("?v=1.2.0"),"sidebar icon and module via get_panels")
                 check(PANEL in panels(hass, True) and PANEL not in panels(hass, False), "frontend filters non-admin panel list")
                 options_url = base + "options/flow"
                 denied = await http.post(options_url, headers=user, json={"handler":entry.entry_id})
@@ -241,7 +288,7 @@ async def run():
                 check((await ce.flow.async_init(DOMAIN,context={"source":"user"}))["type"]=="abort","second setup refused")
                 check((await http.get(url)).status==401 and (await http.get(url,headers=user)).status==403 and
                       (await http.post(url,headers=user,json={})).status==403,"anonymous and member denied")
-                check((await http.get(guard.MODULE)).status==200,"static module without credentials")
+                check((await http.get(integration.MODULE)).status==200,"static module without credentials")
                 sent = req.call_count
                 for body in ([], {}, {"op":"reset_pin", "value":"bad"}, {"op":"lock", "instance":"a"*24,
                              "version":7,"extra":True}, {"op":"grant", "instance":"a"*24,"version":7,"value":False}):
@@ -261,13 +308,20 @@ async def run():
                     await ce.options.async_configure(options["flow_id"],{CONF_SIDEBAR:visible})
                     await hass.async_block_till_done()
                     check(entry.options[CONF_SIDEBAR]==visible and panel()["show_in_sidebar"]==visible and
-                          panel()["require_admin"] and panel()["title"]==("YGuard" if visible else None) and
+                          panel()["require_admin"] and panel()["title"]==("TV Time Watch" if visible else None) and
+                          panels(hass,True)[PANEL]["icon"]=="mdi:television" and
                           routes.active is active and (await http.get(url,headers=admin)).status==200,
                           f"sidebar {visible}, live API and panel preserved")
                 check(await ce.async_reload(entry.entry_id) and not panel()["show_in_sidebar"],"reload keeps hidden preference")
+                check(await ce.async_reload(entry.entry_id) and entry.title=="TV Time Watch" and
+                      registry.async_get_device_by_identifier((DOMAIN,DOMAIN),entry.entry_id).id==device.id and
+                      not panel()["show_in_sidebar"] and entry.data["host"]==HOST, "TV Time Watch identity survives reload")
+                ce.async_update_entry(entry,title="Living room")
+                await hass.async_block_till_done()
+                check(await ce.async_reload(entry.entry_id) and entry.title=="Living room", "custom config entry title survives")
                 check(PANEL in panels(hass,True) and PANEL not in panels(hass,False) and
                       not panels(hass,True)[PANEL]["show_in_sidebar"], "hidden panel remains routable for admins")
-                await guard.async_setup(hass,{DOMAIN:{"host":"192.168.10.2"}})
+                await integration.async_setup(hass,{DOMAIN:{"host":"192.168.10.2"}})
                 await hass.async_block_till_done()
                 check(len(ce.async_entries(DOMAIN))==1 and entry.data["host"]==HOST,"existing entry takes precedence over YAML")
                 reconf=await ce.flow.async_init(DOMAIN,context={"source":"reconfigure","entry_id":entry.entry_id})
@@ -286,43 +340,56 @@ async def run():
                 check(await ce.async_unload(entry.entry_id) and not frontend.async_panel_exists(hass,PANEL) and
                       routes.active is None and not hasattr(entry,'runtime_data') and not entry.update_listeners,
                       "unload drops panel, runtime, client and listeners")
-                check((await http.get(url,headers=admin)).status==404 and (await http.get(guard.MODULE)).status==404,
+                check((await http.get(url,headers=admin)).status==404 and (await http.get(integration.MODULE)).status==404,
                       "both routes inactive after unload")
                 check(await ce.async_setup(entry.entry_id) and len(list(hass.http.app.router.routes()))==before and
                       len(entry.update_listeners)==1 and len(hass.data[frontend.DATA_PANELS])==1,"reload without duplicate panel, routes or listener")
                 await unload_with_waiter(hass, entry, http, url, admin, req)
     async with core(f) as hass:
-        await guard.async_setup(hass, {})
+        await integration.async_setup(hass, {})
         entry, = hass.config_entries.async_entries(DOMAIN)
         with patch.object(client,"_context",return_value=object()), patch.object(client.Client,"request",return_value=(200,sample())):
             await hass.config_entries.async_setup(entry.entry_id)
             check(entry.data["host"]=="10.1.2.3" and entry.options[CONF_SIDEBAR] is False and
                   not panels(hass,True)[PANEL]["show_in_sidebar"], "stored host and hidden preference survive a new Core instance")
-            await hass.config_entries.async_unload(entry.entry_id)
+            removed_id = entry.entry_id
+            await hass.config_entries.async_remove(removed_id)
+            await hass.async_block_till_done()
+            check(not hass.config_entries.async_entries(DOMAIN) and not frontend.async_panel_exists(hass,PANEL)
+                  and hass.data[DOMAIN].active is None, "removing the entry detaches panel and runtime")
+    async with core(f) as hass:
+        await integration.async_setup(hass, {})
+        check(not hass.config_entries.async_entries(DOMAIN) and not frontend.async_panel_exists(hass,PANEL),
+              "removed entry stays absent after a new Core instance")
     import_dir = TEMP/"legacy"
     import_dir.mkdir()
     async with core(import_dir) as hass:
+        await integration.async_setup(hass,{})
+        for bad in ({}, {"host":"not-an-ip"}):
+            refused = await hass.config_entries.flow.async_init(DOMAIN, context={"source":"import"}, data=bad)
+            assert refused["type"] == "abort" and refused["reason"] == "invalid_host"
+        check(not hass.config_entries.async_entries(DOMAIN), "incomplete or invalid legacy config never creates an entry")
         legacy = {DOMAIN: {"host": HOST}}
         ce = hass.config_entries
-        await guard.async_setup(hass, legacy)
+        await integration.async_setup(hass, legacy)
         await hass.async_block_till_done()
         entry, = ce.async_entries(DOMAIN)
         check(entry.source == "import" and entry.state == ConfigEntryState.SETUP_RETRY and not frontend.async_panel_exists(hass,PANEL),
               "offline YAML import stays pending, never exposes a broken panel")
         with patch.object(client,"_context",return_value=object()), patch.object(client.Client,"request",return_value=(200,sample())):
             await ce.async_reload(entry.entry_id)
-            await guard.async_setup(hass,legacy)
+            await integration.async_setup(hass,legacy)
             await hass.async_block_till_done()
             check(entry.state==ConfigEntryState.LOADED and len(ce.async_entries(DOMAIN))==1 and entry.data["host"]==HOST,
                   "YAML retry imports exactly one entry without writing files")
             check(not (import_dir/DOMAIN).exists() and legacy=={DOMAIN:{"host":HOST}},"migration leaves storage and YAML unchanged")
             await ce.async_unload(entry.entry_id)
-    # The cross-stack test in the parent project also exercises this without
+    # The cross-stack test in webos/test also exercises this without
     # mocking the public exchange, the TV controller or TLS.
     fresh_dir = TEMP/"fresh-install"
     fresh_dir.mkdir()
     async with core(fresh_dir) as hass:
-        await guard.async_setup(hass, {})
+        await integration.async_setup(hass, {})
         ce = hass.config_entries
         flow = await ce.flow.async_init(DOMAIN, context={"source": "user"})
         await ce.flow.async_configure(flow["flow_id"], {"host":HOST})
@@ -344,7 +411,7 @@ async def run():
                   "automatically paired entry loads")
             await ce.async_unload(fresh_entry.entry_id)
     async with core(fresh_dir) as hass:
-        await guard.async_setup(hass, {})
+        await integration.async_setup(hass, {})
         fresh_entry, = hass.config_entries.async_entries(DOMAIN)
         with patch.object(client.Client, "request", return_value=(200, sample())):
             await hass.config_entries.async_setup(fresh_entry.entry_id)

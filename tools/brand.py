@@ -9,7 +9,7 @@ from PIL import Image
 
 root = Path(__file__).resolve().parents[1]
 art = root / "artwork"
-out = root / "custom_components/youtube_guard/brand"
+out = root / "custom_components/tv_time_watch/brand"
 icon = (art / "icon.svg").read_text(encoding="utf-8")
 wordmark = (art / "wordmark.svg").read_text(encoding="utf-8")
 logo = wordmark.replace('<g id="symbol"/>', icon.split(">", 1)[1].split("</svg>")[0])

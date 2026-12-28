@@ -1,6 +1,11 @@
 .test-data/
 .local/
-/youtube_guard/
+webos/data/
+webos/deployment/
+ha-active.json*
+*.dpapi
+*.jsonl
+/tv_time_watch/
 *.zip
 *.tgz
 *.tar*
