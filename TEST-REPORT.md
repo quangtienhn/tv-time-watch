@@ -16,7 +16,9 @@ Hai môi trường HTTP/ghép là Core 2026.10.4 với Node 24.21.0 và Core 202
 
 ## Kiểm tra đóng gói
 
-`tests/package.py --check`: **PASS 8/8** gồm tái tạo và checksum, metadata HA, bảng/ảnh/bản dịch, cấu trúc IPK, manifest và hook monitor, nội dung cài, cài sạch vào thư mục tạm và liên kết tài liệu. Bài cài sạch nạp module HA từ ZIP, dùng mã monitor đã giải nén để tạo dữ liệu mới, từ chối khởi tạo lại, thử dừng, lưu, chạy lại và cách ly thư mục đã dừng. Kiểm tra tĩnh đạt: cú pháp 38 tệp JavaScript trên Node 24, 18 tệp đích trên Node 16, 4 script shell, Ruff và 6 ảnh HA. CI chạy lại bộ kiểm tra trên các tệp tạo từ commit và đối chiếu `SHA256SUMS`.
+`tests/package.py` gồm 9 nhóm: gzip ở ranh giới khối DEFLATE, tái tạo và checksum, metadata HA, bảng/ảnh/bản dịch, cấu trúc IPK, manifest và hook monitor, nội dung cài, cài sạch vào thư mục tạm và liên kết tài liệu. Bài cài sạch nạp module HA từ ZIP, dùng mã monitor đã giải nén để tạo dữ liệu mới, từ chối khởi tạo lại, thử dừng, lưu, chạy lại và cách ly thư mục đã dừng. Kiểm tra tĩnh đạt: cú pháp 38 tệp JavaScript trên Node 24, 18 tệp đích trên Node 16, 4 script shell, Ruff và 6 ảnh HA. CI chạy lại bộ kiểm tra trên các tệp tạo từ commit và đối chiếu `SHA256SUMS`.
+
+`tests/package.py --check`: **PASS 9/9 trên từng môi trường**. Lần build đầu cho thấy Python trên Windows và Linux tạo luồng gzip khác nhau. Bản phát hành chuẩn hóa khối gzip cho hai gói TV. Kiểm tra bằng trình đọc tar độc lập xác nhận đúng cấu trúc. Nội dung IPK, monitor sau giải nén và toàn bộ ZIP HA giữ nguyên sau thay đổi này. Đối chiếu toàn bộ tệp theo cùng commit trước khi phát hành.
 
 ## BLOCKED · Những bước cần thiết bị hoặc thời gian thực
 

@@ -1,11 +1,11 @@
 """Deterministic webOS packages. No deployment or device access."""
-import gzip
 import hashlib
 import json
 import re
 import struct
 import tarfile
 import xml.etree.ElementTree as ET
+import zlib
 from io import BytesIO
 from pathlib import Path, PurePosixPath
 
@@ -49,6 +49,20 @@ def read(folder, names):
     return result
 
 
+def portable_gzip(raw):
+    """RFC 1952 with stored DEFLATE blocks: identical on zlib and zlib-ng."""
+    # Both payloads are small. Use fixed block boundaries instead of relying on
+    # library-specific compression decisions, timestamps or platform bytes.
+    data = bytearray(struct.pack('<BBBBIBB', 0x1f, 0x8b, 8, 0, EPOCH, 0, 255))
+    for offset in range(0, max(1, len(raw)), 65535):
+        chunk = raw[offset:offset + 65535]
+        final = int(offset + len(chunk) == len(raw))
+        data.extend(struct.pack('<BHH', final, len(chunk), len(chunk) ^ 0xffff))
+        data.extend(chunk)
+    data.extend(struct.pack('<II', zlib.crc32(raw), len(raw) & 0xffffffff))
+    return bytes(data)
+
+
 def archive(files, dot=False):
     dirs = {str(d) for name in files for d in PurePosixPath(name).parents if str(d) != '.'}
     raw = BytesIO()
@@ -65,7 +79,7 @@ def archive(files, dot=False):
                 ti.mode = 0o755 if name.endswith('.sh') else 0o644
                 ti.size = len(files[name])
                 tar.addfile(ti, BytesIO(files[name]))
-    data = gzip.compress(raw.getvalue(), compresslevel=9, mtime=EPOCH)
+    data = portable_gzip(raw.getvalue())
     with tarfile.open(fileobj=BytesIO(data), mode='r:gz') as tar:
         seen = set()
         for item in tar:

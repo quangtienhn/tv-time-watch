@@ -1,5 +1,6 @@
 """Check the actual distribution formats and exercise a fresh, isolated install."""
 
+import gzip
 import json
 import os
 import re
@@ -17,7 +18,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools'))
 import release as r
-from archives import APP, SRC, TV, sha, sums
+from archives import APP, SRC, TV, portable_gzip, sha, sums
 
 
 def unpack(data):
@@ -70,6 +71,11 @@ class Packages(unittest.TestCase):
             assert all(stat.S_ISREG(i.external_attr >> 16) for i in z.infolist())
             cls.runtime = {n:z.read(n) for n in z.namelist()}
         cls.meta = json.loads(cls.assets['release-manifest.json'])
+
+    def test_portable_gzip(self):
+        for size in [0,1,65534,65535,65536,131070,131071]:
+            payload = bytes(range(256)) * (size//256) + bytes(range(size%256))
+            self.assertEqual(gzip.decompress(portable_gzip(payload)), payload)
 
     def test_distribution(self):
         self.assertEqual(self.assets, r.build(self.commit))
