@@ -22,6 +22,7 @@ from homeassistant.components.config import config_entries as config_views
 from homeassistant.components.http import HomeAssistantHTTP
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry, entity_registry, frame, translation
+from homeassistant.setup import async_setup_component
 
 from custom_components import tv_time_watch as integration
 
@@ -60,6 +61,7 @@ async def core(folder):
         assert component.config_flow and component.single_config_entry
         # Do not start discovery, external HTTP listeners, frontend downloads or a production profile.
         hass.config.components.update({"http", "panel_custom", "frontend", integration.DOMAIN})
+        assert await async_setup_component(hass, "brands", {})
         await hass.async_start()
         yield hass
     finally:

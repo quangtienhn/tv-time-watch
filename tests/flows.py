@@ -69,7 +69,7 @@ async def unload_with_waiter(hass, entry, http, url, admin, req):
     before = req.call_count
     async with asyncio.timeout(5):
         async with runtime.lock:
-            body = {"instance":"a"*24, "version":7, "op":"grant", "value":60}
+            body = {"instance":"a"*24, "protocol":3, "version":7, "op":"grant", "value":60}
             write = asyncio.create_task(http.post(url, headers=admin, json=body))
             await waiting.wait()
             waiting.clear()
@@ -99,7 +99,7 @@ async def run():
     full = {**sample(), "apps":[player], "foreground":player["id"], "selectable":True}
     check(client._status(full)==full and "apps" not in cleaned, "1.2 foreground and legacy monitor are distinguished")
     def select(items):
-        return client.valid_command({"instance":full["instance"], "version":7, "op":"configure", "value":{"apps":items}})
+        return client.valid_command({"instance":full["instance"], "protocol":3, "version":7, "op":"configure", "value":{"apps":items}})
     long_id = "a" * 64
     check(select([]) and select([player]) and select([{**player,"id":long_id,"name":long_id}]),
           "empty selection, named application and full-length ID fallback")
@@ -219,12 +219,17 @@ async def run():
             component = (await loader.async_get_custom_components(hass))[DOMAIN]
             brand_view = BrandsIntegrationView(hass)
             brand_dir = Path(component.file_path) / "brand"
+            for image in ("icon.png", "icon@2x.png", "dark_icon.png", "dark_icon@2x.png", "logo.png", "dark_logo.png"):
+                response = await http.get(f"/api/brands/integration/{DOMAIN}/{image}?placeholder=no", headers=admin)
+                check(response.status == 200 and response.content_type == "image/png" and
+                      await response.read() == (brand_dir / image).read_bytes(),
+                      "authenticated HA brand URL serves packaged " + image)
             dark_icon = await brand_view._serve_from_custom_integration(DOMAIN, "dark_icon@2x.png")
             dark_logo = await brand_view._serve_from_custom_integration(DOMAIN, "dark_logo.png")
             check(component.has_branding and dark_icon is not None and dark_logo is not None and
-                  dark_icon.body == (brand_dir / "icon@2x.png").read_bytes() and
+                  dark_icon.body == (brand_dir / "dark_icon@2x.png").read_bytes() and
                   dark_logo.body == (brand_dir / "dark_logo.png").read_bytes(),
-                  "Brands view serves custom icon fallback and dark logo")
+                  "Brands view serves custom dark icon and dark logo")
             for language, label in (("en","Show TV Time Watch in the sidebar"), ("vi","Hiện TV Time Watch trên thanh bên")):
                 options_text = await translation.async_get_translations(hass, language, "options", [DOMAIN])
                 setup_text = await translation.async_get_translations(hass, language, "config", [DOMAIN])
@@ -280,7 +285,7 @@ async def run():
                     return hass.data[frontend.DATA_PANELS][PANEL].to_response()
                 check(panel()["title"]=="TV Time Watch" and panel()["require_admin"] and panel()["show_in_sidebar"],"admin sidebar registration")
                 check(panels(hass,True)[PANEL]["icon"]=="mdi:television" and
-                      panel()["config"]["_panel_custom"]["module_url"].endswith("?v=1.2.0"),"sidebar icon and module via get_panels")
+                          panel()["config"]["_panel_custom"]["module_url"].endswith("?v=1.3.0"),"sidebar icon and module via get_panels")
                 check(PANEL in panels(hass, True) and PANEL not in panels(hass, False), "frontend filters non-admin panel list")
                 options_url = base + "options/flow"
                 denied = await http.post(options_url, headers=user, json={"handler":entry.entry_id})

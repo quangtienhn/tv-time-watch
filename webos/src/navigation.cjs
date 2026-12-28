@@ -62,7 +62,7 @@ function navigation(clock) {
     item.consumed = true;
     const ticket = ++generation;
     const valid = () => ticket === generation && current === APP && clock().ms < item.until && allowed() &&
-      !state.locked && (!item.closed || managed(state,item.id));
+      (!state.enabled || !state.locked) && (!item.closed || managed(state,item.id));
     try {
       if (!valid()) return "cancelled";
       const [installed, info] = await Promise.all([bus.installed(item.id), bus.info(item.id)]);

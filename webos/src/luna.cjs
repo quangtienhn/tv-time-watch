@@ -31,6 +31,7 @@ function project(k, m) {
     if (typeof m.state === "string") {
       row.active = m.state === "Active";
       if (m.state === "Screen Saver") row.screenSaver = true;
+      if (m.state === "Standby") row.standby = true;
     }
     else if (!m.subscribed) throw Error("missing power state");
   }
@@ -40,6 +41,7 @@ function project(k, m) {
   } else {
     if (m.appId != null && typeof m.appId !== "string") throw Error("invalid app");
     row.appId = projectId(m.appId);
+    if (k === "foreground" && eligible(row.appId) && labelOK(m.title)) row.title=m.title;
     if (k === "events" && typeof m.event === "string") row.event = m.event.slice(0, 32);
   }
   return row;
@@ -123,8 +125,9 @@ function luna({spawn = require("child_process").spawn, later = setTimeout, cance
       const [p, f, r, t] = await Promise.all([start("power"), start("foreground"), start("running"),
         checkTime ? start("time").catch(() => null) : null]);
       if (p.screenSaver) throw Object.assign(Error("screen saver"), {code:"SCREEN_SAVER"});
+      if (p.standby) throw Object.assign(Error("standby"), {code:"STANDBY"});
       if (!p.active || f.appId === "none" || (eligible(f.appId) && !r.ids.includes(f.appId))) throw Error("unknown snapshot");
-      return {source: "snapshot", appId: f.appId, ids:r.ids, resident: r.resident, serviceUtc: t?.serviceUtc};
+      return {source: "snapshot", appId: f.appId, ...(f.title ? {title:f.title} : {}), ids:r.ids, resident: r.resident, serviceUtc: t?.serviceUtc};
     },
     info: async id => {
       const row = await start("info", null, null, id);

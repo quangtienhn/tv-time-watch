@@ -263,6 +263,6 @@ function network(data, log, server, options = {}) {
     return {phase, ip:bind || ips.join(" · "), seconds: Math.ceil((until - now()) / 1000),
       code: phase === "compare" ? session.code : undefined};
   }
-  return {start, action, cancel, stop() { stopped = true; cancel(); clearTimeout(retry); close(current); }};
+  return {start, action, cancel, paired:()=>!!current, stop() { stopped = true; cancel(); clearTimeout(retry); close(current); }};
 }
 module.exports = {network, tlsConfig};

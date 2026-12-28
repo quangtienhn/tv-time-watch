@@ -1,13 +1,13 @@
-# TV Time Watch 1.2.0 · Hướng dẫn cài mới thủ công
+# TV Time Watch 1.3.0 · Hướng dẫn cài mới thủ công
 
-**Cần thao tác trên cả TV và HAOS.** Bản này thay ID và cổng. Dù màn hình đang ghi “TV Time Watch 1.2.0”, nếu ID cũ vẫn tồn tại thì thực hiện bước 2. Không cài ZIP HA mới đè lên thư mục cũ. Không chạy hai monitor. Không có chuyển PIN, chứng chỉ, hạn mức, thời gian sử dụng hay cấu hình từ bản thử nghiệm.
+**Dành cho cài lần đầu hoặc thay bộ YGuard khác ID.** Nếu TV đã dùng `com.local.tvtimewatch` 1.2.0 chính thức, xem [nâng tại chỗ và thêm HA lần đầu](UPDATE-INSTRUCTIONS.md). Kiểm tra ID cũ ở bước 2. Không chạy hai monitor. Không nhập PIN, chứng chỉ, thời gian hay cấu hình từ bộ thử nghiệm khác định danh.
 
 Đây là quy trình cho chủ thiết bị trong một đợt bảo trì riêng. Phần cài thật với ID mới chưa được xác minh. Chuẩn bị người lớn giám sát, remote, quyền khôi phục và khoảng thời gian có thể tạm ngừng quản lý. Nếu thiếu quyền, thiếu gói quay lui, không rõ phiên bản hoặc không thể xác minh bản sao, dừng trước khi thay đổi.
 
 ## 1. Chuẩn bị và kiểm tra tệp
 
 1. Cần HA Core từ `2026.10.0`, tài khoản quản trị, HTTPS tin cậy và quyền quản lý tệp `/config`. TV cần webOS `10.3.2-33`, Homebrew với `init.d` hoạt động, shell quản trị hợp lệ có TTY, Node `/usr/bin/node` `v16.20.2`, `sh`, `tar`, `sha256sum`, `flock`, `setsid` và `luna-send`. Không dùng trên firmware khác. Xác nhận giờ, IPv4 riêng ổn định và dung lượng trống trên cả hai máy.
-2. Tải **tất cả tệp đính kèm** từ [v1.2.0](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.2.0) vào cùng thư mục trống. Đối chiếu hash của `SHA256SUMS` với digest trên trang phát hành. Trên máy quản trị chạy `sha256sum -c SHA256SUMS` hoặc dùng PowerShell sau. Dừng nếu thiếu hoặc lệch bất kỳ tệp nào.
+2. Lấy tất cả tệp của bộ 1.3.0 cùng commit vào một thư mục trống. Đối chiếu hash của `SHA256SUMS` với biên bản build hoặc trang phát hành khi có. Trên máy quản trị chạy `sha256sum -c SHA256SUMS` hoặc dùng PowerShell sau. Dừng nếu thiếu hoặc lệch bất kỳ tệp nào.
 
    ```powershell
    Get-Content .\SHA256SUMS | ForEach-Object {
@@ -17,7 +17,7 @@
    }
    ```
 
-3. Đối chiếu `release-manifest.json`: tag `v1.2.0`, commit, `cleanInstallRequired`, domain và app ID ở bước 3. Giữ bản sao riêng của [bộ quay lui v1.1.2](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.1.2) cùng checksum. Nếu đang dùng bản thử khác, phải có cả bộ cài chính xác của bản đó.
+3. Đối chiếu `release-manifest.json`: version `1.3.0`, commit, domain, ID gói. `cleanInstallRequired:false` chỉ áp dụng cho `upgradeFrom:1.2.0` cùng ID. Giữ riêng bộ quay lui đúng bản đang chạy, chẳng hạn [v1.1.2](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.1.2) và checksum.
 
 ## 2. Gỡ bộ thử nghiệm nếu có
 
@@ -33,14 +33,14 @@ Các tên cũ dưới đây chỉ dùng khi tháo bộ YGuard. Xem đầy đủ 
 
 Chuyển `check-clean-tv.cjs`, IPK và tar vào thư mục dàn dựng riêng, quyền `0700`, ngoài `init.d/` và ngoài thư mục đích. So lại SHA-256 với tệp đã kiểm tra. Chạy `/usr/bin/node check-clean-tv.cjs` **trước khi cài IPK**. Công cụ chỉ đọc phiên bản firmware, kiểm tra đường dẫn và các cổng của hai bộ cài. Chỉ tiếp tục khi kết thúc với mã 0. Kiểm tra thêm danh sách ứng dụng, các hook tùy chỉnh và tiến trình bằng công cụ quản trị TV. Không có kết quả nào ở bước này tự gỡ phần mềm.
 
-1. Trong trình cài IPK được chủ TV cấp quyền, cài `com.local.tvtimewatch_1.2.0_all.ipk`. Đợi `installed`. Đối chiếu ID `com.local.tvtimewatch`, tên TV Time Watch, phiên bản `1.2.0` và đường dẫn `/media/developer/apps/usr/palm/applications/com.local.tvtimewatch/`. Nếu trình cài đổi nội dung, quyền hoặc vị trí ngoài bố cục hỗ trợ, dừng. Chưa mở ứng dụng.
-2. Kiểm tra danh sách `tar -tzf tv-time-watch-monitor-1.2.0.tar.gz`. Gói có `src/`, `VERSION`, `SHA256SUMS`, `UI.SHA256SUMS`, `70-tv-time-watch.example`; không có `data/`. Từ thư mục dàn dựng, trong shell quản trị TV, thực hiện từng lệnh sau. Thoát nếu đích đã tồn tại hoặc bất kỳ lệnh nào lỗi. `mkdir` cố ý không dùng `-p`.
+1. Trong trình cài IPK được chủ TV cấp quyền, cài `com.local.tvtimewatch_1.3.0_all.ipk`. Đợi `installed`. Đối chiếu ID `com.local.tvtimewatch`, tên TV Time Watch, phiên bản `1.3.0` và đường dẫn `/media/developer/apps/usr/palm/applications/com.local.tvtimewatch/`. Nếu trình cài đổi nội dung, quyền hoặc vị trí ngoài bố cục hỗ trợ, dừng. Chưa mở ứng dụng.
+2. Kiểm tra danh sách `tar -tzf tv-time-watch-monitor-1.3.0.tar.gz`. Gói có `src/`, `VERSION`, `SHA256SUMS`, `UI.SHA256SUMS`, `70-tv-time-watch.example`; không có `data/`. Từ thư mục dàn dựng, trong shell quản trị TV, thực hiện từng lệnh sau. Thoát nếu đích đã tồn tại hoặc bất kỳ lệnh nào lỗi. `mkdir` cố ý không dùng `-p`.
 
    ```sh
    set -e
    umask 077
    base=/var/lib/webosbrew/tv-time-watch
-   bundle="$PWD/tv-time-watch-monitor-1.2.0.tar.gz"
+   bundle="$PWD/tv-time-watch-monitor-1.3.0.tar.gz"
    mkdir -m 700 "$base"
    cd "$base"
    tar -xzf "$bundle"
@@ -48,7 +48,7 @@ Chuyển `check-clean-tv.cjs`, IPK và tar vào thư mục dàn dựng riêng, q
    sha256sum SHA256SUMS UI.SHA256SUMS 70-tv-time-watch.example
    ```
 
-   So ba hash vừa in với `webOS.inventorySha256`, `uiInventorySha256`, `startupSha256` trong `release-manifest.json`. Xác nhận `VERSION` bằng `1.2.0`. Chạy `/usr/bin/node src/installed-ui.cjs` để kiểm tra 10 tệp IPK. Trên firmware đích, lệnh có thể thu hẹp quyền `0777` do webOS đặt lại thành `0644` cho tệp tĩnh và `0755` cho hai thư mục app đã xác minh. Không sửa quyền toàn cây.
+   So ba hash vừa in với `webOS.inventorySha256`, `uiInventorySha256`, `startupSha256` trong `release-manifest.json`. Xác nhận `VERSION` bằng `1.3.0`. Chạy `/usr/bin/node src/installed-ui.cjs` để kiểm tra 10 tệp IPK. Trên firmware đích, lệnh có thể thu hẹp quyền `0777` do webOS đặt lại thành `0644` cho tệp tĩnh và `0755` cho hai thư mục app đã xác minh. Không sửa quyền toàn cây.
 
 3. **Khởi tạo một lần trên thư mục mới**. Tại `$base` tạo `mkdir -m 700 data`. Trong TTY riêng, thay `YYYY-MM-DD` bằng ngày hiện tại ở Việt Nam (UTC+7) rồi chạy:
 
@@ -70,11 +70,11 @@ Chuyển `check-clean-tv.cjs`, IPK và tar vào thư mục dàn dựng riêng, q
    sha256sum "$entry"
    ```
 
-   So lại `startupSha256`, rồi chạy `sh "$entry"` đúng một lần. Hook khởi động nền và có thể chờ tối đa khoảng hai phút. Giữ màn hình Active ở Home, chạy `/usr/bin/node src/check.cjs running` từ `$base`. Cần `app=1.2.0`, `ready`, `calendar`, `matches`, `mirror` đều `true`, `stopped=false`. Xác nhận đúng một supervisor và watcher, cổng nội bộ `127.0.0.1:17831`. Trước lần ghép đầu chưa cần có cổng `17832`. Chưa phải khởi động lại TV nếu hook được chạy thủ công; vẫn cần kiểm tra tự chạy sau một lần bật lại có giám sát.
+   So lại `startupSha256`, rồi chạy `sh "$entry"` đúng một lần. Hook khởi động nền và có thể chờ tối đa khoảng hai phút. Giữ màn hình Active ở Home, chạy `/usr/bin/node src/check.cjs running` từ `$base`. Cần `app=1.3.0`, `ready`, `calendar`, `matches`, `mirror` đều `true`, `stopped=false`. Xác nhận đúng một supervisor và watcher, cổng nội bộ `127.0.0.1:17831`. Trước lần ghép đầu chưa cần có cổng `17832`. Chưa phải khởi động lại TV nếu hook được chạy thủ công; vẫn cần kiểm tra tự chạy sau một lần bật lại có giám sát.
 
 ## 4. Cài tích hợp HAOS và ghép mới
 
-1. Giải nén `tv-time-watch-1.2.0.zip` vào thư mục cấu hình HA. Tệp đích là `/config/custom_components/tv_time_watch/manifest.json` với domain `tv_time_watch`. Không dùng ZIP mã nguồn GitHub. Tránh lồng hai lần `custom_components`. Nếu đã có `/config/tv_time_watch/` hoặc mục cấu hình mới, dừng để kiểm tra thay vì trộn dữ liệu.
+1. Giải nén `tv-time-watch-1.3.0.zip` vào thư mục cấu hình HA. Tệp đích là `/config/custom_components/tv_time_watch/manifest.json` với domain `tv_time_watch`. Không dùng ZIP mã nguồn GitHub. Tránh lồng hai lần `custom_components`. Nếu đã có `/config/tv_time_watch/` hoặc mục cấu hình mới, dừng để kiểm tra thay vì trộn dữ liệu.
 2. Kiểm tra cấu hình rồi **khởi động lại HA Core**. Không cần khởi động lại máy chủ HAOS. Mở **Settings → Devices & services → Add integration → TV Time Watch**. Nhập IPv4 nội bộ của TV, không kèm giao thức hoặc cổng. Không thêm YAML.
 3. Trên TV mở **TV Time Watch**, nhập PIN mới, chọn **Ghép HA**, đối chiếu IP và tiếp tục trên HA trong 90 giây. So đủ 8 nhóm ký tự trên hai màn hình. Khác nhau hoặc có yêu cầu lạ: hủy cả hai bên. Nếu trùng, chọn **Mã trùng · Cho phép** trên TV trước, giữ màn hình mở rồi xác nhận trên HA. Không sao chép chứng chỉ thủ công.
 4. Xác nhận đúng một mục cấu hình `tv_time_watch` đã nạp, một thiết bị, bảng `/tv-time-watch` đọc được giá trị mới. Cổng tạm `17833` phải đóng khi hoàn tất; mTLS dùng `17832`. Tùy chọn thanh bên có thể ẩn. Không mở cổng ra Internet.

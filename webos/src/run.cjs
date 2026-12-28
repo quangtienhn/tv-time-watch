@@ -30,7 +30,14 @@ function main() {
   }
   log("start", {pid: process.pid, supervisor});
   let monitor;
-  try { monitor = watch({db, log, health, alive, clock: deviceClock(), exit: code => process.exit(code)}); }
+  function notify(message) {
+    require("child_process").execFile("luna-send",["-n","1","-w","1500","luna://com.webos.notification/createToast",
+      JSON.stringify({message})],{timeout:2000,maxBuffer:4096},(error,text)=>{
+        try {if(!error && JSON.parse(text).returnValue===true)return;}catch{}
+        log("warning_unavailable");
+      });
+  }
+  try { monitor = watch({db, log, health, alive, notify, clock: deviceClock(), exit: code => process.exit(code)}); }
   catch { log("startup_failed", {code: 78}); process.exit(78); }
   listen(monitor, data, log);
   for (const sig of ["SIGHUP", "SIGINT", "SIGTERM"]) process.once(sig, () => monitor.stop(sig));

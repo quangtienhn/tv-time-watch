@@ -5,6 +5,9 @@
   const root = panel.shadowRoot, field = id => root.getElementById(id);
   const result = document.querySelector("#result"), report = document.querySelector("#report");
   const initial = {
+    protocol:3,capabilities:{appCatalog:1},session_limit_weekday_seconds:1800,session_limit_weekend_seconds:2400,
+    daily_quota_weekday_seconds:3600,daily_quota_weekend_seconds:4200,session_gap_minutes:5,
+    sleep_enabled:false,sleep_start:"21:00",sleep_end:"07:00",bonus_options:[5,10,15,20,30,45],parent_free:false,
     instance:"a".repeat(24), version:1, enabled:true, ready:true, calendar:true, tracking:false,
     manual_lock:false, locked:false, lock_reason:null, degraded:false,
     apps:[{id:"youtube.leanback.v4",name:"YouTube",track:true}],
@@ -14,27 +17,41 @@
     message:"Đã đến giờ nghỉ. Hãy nhờ bố mẹ nhập mã để tiếp tục.", background:"mountains", show_remaining:true
   };
   let s = {...initial}, reads = 0, writes = 0, failure = 0, late, checks = 0;
+  let scans=0;
   const demo = {
     user: {id:"preview", is_admin:true}, themes:{darkMode:false},
     async callApi(method, name, command) {
+      if(name==="tv_time_watch/apps" && method==="GET") {
+        scans++;
+        if(failure)throw {status_code:failure};
+        if(late)return late.promise;
+        return {instance:s.instance,schema:1,cached:true,ageMs:500,items:[
+          ...["youtube.leanback.v4","org.example.player","org.test.music","com.mbs.communityhome"].map((id,i)=>({id,title:["YouTube","Phim","Nhạc","Home"][i],selectable:true})),
+          {id:"org.example.unknown",title:null,selectable:false}]};
+      }
       if (name !== "tv_time_watch") throw Error("Unexpected API");
       if (method === "GET") reads++;
       if (method === "POST") writes++;
       if (failure) throw Object.assign(new Error(), {status_code:failure});
       if (late) return late.promise;
       if (method === "POST") {
-        if (command.version !== s.version || command.instance !== s.instance) throw Error("Stale write");
+        if (command.protocol!==3 || command.version !== s.version || command.instance !== s.instance) throw Error("Stale write");
         switch (command.op) {
           case "unlock": case "lock": s.locked = s.manual_lock = command.op === "lock"; break;
           case "new_session": s.session_used_seconds = 0; break;
           case "grant": s.extra_seconds += command.value; break;
-          case "configure": Object.assign(s, command.value); break;
+          case "configure": Object.assign(s, command.value); s.daily_quota_seconds=s.daily_quota_weekday_seconds;
+            s.session_limit_seconds=s.session_limit_weekday_seconds; break;
+          case "reset_bonus": s.extra_seconds=0; break;
+          case "reset_day": s.extra_seconds=s.session_used_seconds=s.used_seconds_today=0; break;
+          case "parent_free": s.parent_free=true; s.free_remaining_seconds=command.value*60; s.parent_free_until=Date.now()+s.free_remaining_seconds*1000; break;
+          case "stop_parent_free": s.parent_free=false; s.free_remaining_seconds=s.parent_free_until=0; break;
           case "reset_pin": break; // Never retain even a derived value in the fixture.
           default: throw Error("Unexpected command");
         }
         s.version++;
       }
-      return {...s, session_remaining_seconds:Math.max(0,s.session_limit_seconds - s.session_used_seconds),
+      return {...s, session_remaining_seconds:Math.max(0,s.session_limit_seconds + s.extra_seconds - s.session_used_seconds),
         remaining_seconds:Math.max(0,s.daily_quota_seconds + s.extra_seconds - s.used_seconds_today)};
     }
   };
@@ -71,7 +88,7 @@
     check(ratios.every((v,i) => v >= [3,3,4.5,4.5][i]),
       `${mode}: tương phản viền thẻ, viền ô, chú thích, nút ${ratios.map(x=>x.toFixed(2)).join(" / ")}`);
     const bounds = el => el.getBoundingClientRect();
-    for (const width of [320,360,390,560,600,768,850,851,1024,1440]) {
+    for (const width of [320,360,390,430,560,600,768,850,851,1024,1440]) {
       panel.style.width = width + "px";
       const visible = [...root.querySelectorAll("button,input,select,section,strong,h2,label")].filter(el => el.offsetHeight);
       const boxes = [...root.querySelectorAll("button,input,select")].filter(el => el.offsetHeight).map(bounds);
@@ -80,7 +97,7 @@
       const separate = boxes.every((a,i) => a.height>=43.9 && boxes.slice(i+1).every(b =>
         a.bottom<=b.top+1 || a.top>=b.bottom-1 || a.right<=b.left+1 || a.left>=b.right-1));
       const columns = Math.abs(bounds(field("settings")).top - bounds(field("controls")).top) < 1 ? 2 : 1;
-      check(inside && separate && panel.scrollWidth<=panel.clientWidth+1 && columns === (width>850 ? 2 : 1),
+      check(inside && separate && panel.scrollWidth===panel.clientWidth && columns === (width>850 ? 2 : 1),
         `${mode}: ${width}px, ${columns} cột, không tràn/chồng, điều khiển ≥44px`);
     }
   }
@@ -118,7 +135,9 @@
     rows[2].querySelector("[role=switch]").click();
     const long = "org."+"a".repeat(60); add(long);
     check(rows.length===4 && rows[3].querySelector("code").textContent===long && !field("saveApps").disabled, "Thêm thủ công ID 64 ký tự");
+    field("manual").open=field("uploadBox").open=true;
     layoutChecks(false); layoutChecks(true);
+    field("manual").open=field("uploadBox").open=false;
     panel.style.width = "";
     panel.style.height = "";
     check([...root.querySelectorAll("input,select")].every(el => el.labels.length && el.labels[0].textContent.trim()) &&
@@ -130,12 +149,12 @@
     for (const dark of [true,false]) {
       theme(dark);
       for (const suffix of ["", "@2x"]) {
-        for (const name of ["icon", dark ? "dark_logo" : "logo"]) {
+        for (const name of [dark ? "dark_icon" : "icon", dark ? "dark_logo" : "logo"]) {
           const img = new Image();
           img.src = `custom_components/tv_time_watch/brand/${name}${suffix}.png`;
           await img.decode();
           const scale = suffix ? 2 : 1;
-          check(img.naturalHeight === 256*scale && img.naturalWidth === (name==="icon" ? 256 : 1028)*scale, `PNG ${name}${suffix}`);
+          check(img.naturalHeight === 256*scale && img.naturalWidth === (name.endsWith("icon") ? 256 : 1028)*scale, `PNG ${name}${suffix}`);
         }
       }
     }
@@ -156,8 +175,8 @@
     check(rows.length===12 && field("addApp").disabled && field("addCurrent").disabled, "Giới hạn 12 ứng dụng");
     failure=400; await field("saveApps").onclick(); failure=0;
     check(!field("saveApps").disabled && !panel.stale && rows.length===12 && s.apps.length===4, "TV từ chối ID, vẫn sửa được danh sách");
-    await panel.load(true); s={...initial}; delete s.apps; await panel.load(true);
-    check(!field("legacy").hidden && field("appEditor").hidden && !field("save").disabled, "Bộ theo dõi cũ vẫn cho phép đổi hạn mức");
+    await panel.load(true); s={...initial}; delete s.apps; delete s.protocol; await panel.load(true);
+    check(!field("legacy").hidden && field("appEditor").hidden && field("save").disabled && field("notice").textContent.includes("1.3.0"), "Bộ theo dõi cũ chỉ đọc và báo cần nâng cấp");
     s={...initial}; await panel.load(true);
     await field("toggle").onclick();
     check(!s.enabled && field("status").textContent === "Đã tắt", "Tạm tắt");
@@ -178,7 +197,9 @@
       field("grantM").value==="8" && s.background==="night" && !s.show_remaining && s.message==="Nghỉ nhé!", "Lưu tất cả cài đặt và cập nhật mức cấp");
     edit("limit", "26"); s.version++; await panel.load();
     check(field("save").disabled && field("limit").value==="26", "Chặn lưu khi bản đang sửa đã cũ");
-    await field("reload").onclick();
+    const ask=window.confirm; window.confirm=()=>false;
+    await field("reload").onclick(); check(field("limit").value==="26","Không bỏ nháp khi hủy");
+    window.confirm=()=>true; await field("reload").onclick(); window.confirm=ask;
     check(!field("save").disabled && field("limit").value==="25", "Đọc lại dữ liệu đã xác nhận");
     const before = writes;
     field("new").value = "x"; await field("pin").onclick();
@@ -190,10 +211,37 @@
     check(field("toggle").disabled && field("pin").disabled, "Mất kết nối khóa thao tác");
     failure=0; await panel.load();
     check(!field("toggle").disabled && writes===before+1, "Kết nối lại không gửi lại lệnh");
+    const n=writes;
+    check(scans===0,"Không quét nền");
+    await panel.scan();
+    const boxes=field("results").querySelectorAll("input");
+    check(scans===1 && boxes.length===4 && boxes[0].checked && boxes[0].disabled && boxes[3].disabled,"Lọc Home, giữ app cũ, khóa metadata thiếu");
+    boxes[1].click();edit("filter","nhạc");boxes[2].click();
+    check(boxes[1].parentElement.hidden && !boxes[2].parentElement.hidden && boxes[1].checked,"Lọc không mất lựa chọn");
+    for(const w of [360,390,430]){panel.style.width=w+"px";check(panel.scrollWidth===panel.clientWidth,"Danh mục vừa màn hình "+w);}
+    panel.style.width="";field("applyScan").click();
+    failure=503;await panel.scan();failure=0;
+    check(rows.length===3 && writes===n && !panel.offline && !!field("scanError").textContent,"Lỗi quét giữ hai dòng mới trong bản nháp");
+    await field("saveApps").onclick();check(s.apps.length===3 && s.apps[1].name==="Phim" && writes===n+1,"Lưu nhiều lựa chọn một lần");
+    s.foreground="org.video";await panel.load();s.foreground="org.other";await panel.quickSave();
+    check(writes===n+1,"Đổi đích giữa hai lần đọc chặn ghi nhanh");
+    await panel.quickSave(); check(writes===n+2 && s.apps.at(-1).id==="org.other","Thêm và lưu đúng đích");
+    field("quick").firstChild.click();check(writes===n+2 && field("grantM").value==="5","Chọn mức chưa cấp ngay");
+    edit("sleep","on");edit("weekQuota","0");edit("gap","0");edit("options","5,5");await field("save").onclick();
+    check(writes===n+2,"Không lưu mức thưởng trùng");
+    edit("options","5,15");await field("save").onclick();
+    check(s.sleep_enabled && !s.daily_quota_weekend_seconds && s.session_gap_minutes===0 && field("quick").children.length===2,"Lịch, mức cấp và không giới hạn");
+    await field("parent_free").onclick();check(field("freePill").textContent.includes("120:00"),"Xem tự do theo thời gian TV");
+    failure=503;await panel.load();failure=0;check(field("freePill").hidden,"Ẩn thời gian khi mất kết nối");await panel.load();await field("stop_parent_free").onclick();
+    window.confirm=()=>false;await field("reset_day").onclick();check(s.extra_seconds===720,"Hủy đặt lại ngày");
+    window.confirm=()=>true;await field("reset_bonus").onclick();check(!s.extra_seconds && s.used_seconds_today>0,"Chỉ xóa thưởng");
+    await field("reset_day").onclick();window.confirm=ask;check(!s.used_seconds_today,"Xác nhận đặt lại ngày");
     const saved = {...s}; s.version=0; await panel.load();
     check(field("grant").disabled && field("daily").textContent==="—" && !field("message").value, "Phục hồi không để lại thông tin cũ");
     s = saved; await panel.load();
-    panel.hass = {...demo, user:{id:"member", is_admin:false}};
+    late=Promise.withResolvers();const scanning=panel.scan();panel.hass = {...demo, user:{id:"member", is_admin:false}};
+    late.resolve({schema:1,instance:s.instance,items:[{id:"app",title:"Private",selectable:true}]});late=null;await scanning;
+    check(!field("results").textContent,"Phản hồi quét muộn không lộ sang tài khoản khác");
     check(!panel.interval && !panel.state && !field("message").value && !panel.offsetHeight && !rows.length &&
       !field("foreground").textContent && !field("detected").textContent, "Ngừng đọc và dọn bảng khi đổi sang tài khoản thường");
     panel.hass = demo; await Promise.resolve();

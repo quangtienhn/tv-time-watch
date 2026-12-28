@@ -1,19 +1,18 @@
-# TV Time Watch 1.2.0
+# TV Time Watch 1.3.0
 
-**Yêu cầu cài mới trên cả TV và Home Assistant.** Không nâng tại chỗ từ bản thử nghiệm, kể cả bản trùng số 1.2.0. Hãy sao lưu, gỡ bộ cũ, kiểm tra xung đột rồi cài IPK, monitor và tích hợp mới. Phải khởi tạo PIN và ghép mới. Hạn mức, ứng dụng, thời gian đã dùng, trạng thái khóa và chứng chỉ cũ không được nhập tự động.
+**Bản dành cho review.** Giữ kiến trúc 1.2.0: monitor tự đếm và thực thi trên LG khi HA mất kết nối. Có thể nâng tại chỗ từ bộ chính thức cùng định danh. Chưa nghiệm thu LG hoặc HAOS thật.
 
 ### Tải và cài đặt
 
-1. Đọc [hướng dẫn cài mới](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.2.0/CLEAN-INSTALL.md) và [bảng định danh](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.2.0/IDENTIFIERS.md). Kiểm tra [SHA256SUMS](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.2.0/SHA256SUMS) và [manifest](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.2.0/release-manifest.json).
-2. Trên LG webOS `10.3.2-33` với Homebrew và Node `16.20.2`: chạy [kiểm tra trước cài](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.2.0/check-clean-tv.cjs), cài [IPK](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.2.0/com.local.tvtimewatch_1.2.0_all.ipk) và [monitor](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.2.0/tv-time-watch-monitor-1.2.0.tar.gz) theo hướng dẫn.
-3. Trên HA: giải nén [ZIP tích hợp](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.2.0/tv-time-watch-1.2.0.zip) vào `/config`, kiểm tra đúng `custom_components/tv_time_watch/manifest.json`, khởi động lại Core rồi thêm **TV Time Watch**. Ghép bằng mã so sánh trên hai màn hình.
+1. Xác minh commit, `SHA256SUMS`, `release-manifest.json` và [định danh](IDENTIFIERS.md). Đọc [quy trình nâng và quay lui](UPDATE-INSTRUCTIONS.md) hoặc [cài mới](CLEAN-INSTALL.md).
+2. TV dùng IPK, monitor và hook cùng bộ 1.3.0. Không chạy `init` khi nâng tại chỗ. Trên HAOS giải nén `tv-time-watch-1.3.0.zip` dưới `/config`, giữ thư mục ghép riêng, khởi động lại Core. Trước khi cả hai phía hỗ trợ protocol 3, lệnh ghi bị chặn.
 
 ### Thay đổi
 
-- Chọn tối đa 12 ứng dụng, dùng chung thời gian cho mỗi phiên và mỗi ngày. Mặc định tắt quản lý, chọn sẵn YouTube, 30 phút/phiên, 70 phút/ngày, cấp thêm 10 phút.
-- Loại Community Home, Home Helper và màn hình PIN khỏi danh sách quản lý. Sau PIN, TV thử quay về đúng ứng dụng khi còn quyền xem.
-- Xác minh bộ cài khi khởi động và đồng bộ lại trạng thái nguồn, ứng dụng và thời gian khi thức dậy. Bảng quản trị `/tv-time-watch` dùng biểu tượng TV và kết nối mTLS cục bộ.
+- Thêm nhanh ứng dụng hiện tại hoặc quét chủ động, chọn nhiều và lưu một lần. Hỗ trợ nhập ID. Loại launcher, helper và ứng dụng hệ thống theo ID và metadata. Dùng biểu tượng cục bộ.
+- Ngày thường/cuối tuần, giới hạn 0, giờ ngủ qua đêm, phiên mới sau khi nghỉ, thưởng chung cho cả hai hạn mức, đặt lại thưởng/ngày, xem tự do có giờ hết hạn và cảnh báo 10/2 phút. Xem [mặc định và cách dùng](README.md).
+- Màn hình PIN có giờ mở lại, tên ứng dụng và trạng thái ghép. Thêm ảnh nền riêng, điều hướng remote, yêu cầu PIN sau khóa. HA có 5 sensor, 3 binary sensor, 6 action quản trị và icon đóng gói cho hai chủ đề.
 
-**Giới hạn:** bộ đổi định danh đã qua kiểm thử cục bộ và mô phỏng. Chưa xác minh việc cài trên HAOS, LG thật, remote vật lý, Wake-on-LAN, vị trí phát hoặc độ ổn định dài hạn. Chuẩn bị đường quay lui trước khi cài.
+**Giới hạn:** việc hiện toast, đưa thẻ PIN lên trước, tự khởi động, tải khi quét/đổi ảnh và khả năng quay lại ứng dụng cần kiểm tra vật lý. Chưa hỗ trợ ngoại lệ HDMI vì chưa có tín hiệu nguồn tin cậy. Không suy ra nguồn từ ID ứng dụng.
 
-[Báo cáo kiểm thử](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.2.0/TEST-REPORT.md) · [Gỡ, xử lý sự cố và quay lui](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.2.0/TROUBLESHOOTING.md) · [Baseline v1.1.2](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.1.2)
+[Báo cáo kiểm thử](TEST-REPORT.md) · [Xử lý sự cố](TROUBLESHOOTING.md) · [Bảo mật](SECURITY.md) · [Bản trước v1.2.0](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.2.0)

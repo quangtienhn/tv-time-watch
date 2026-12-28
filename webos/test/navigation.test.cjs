@@ -9,8 +9,20 @@ const pin = String(crypto.randomInt(1000000)).padStart(6,"0"), hash = verifier(p
 const settings = {enabled:true, apps:[{id:YT,name:"YouTube",track:true},{id:player,name:"Phim",track:true}]};
 const open = async (extra={}) => simulation({...settings,...extra},{pin:await hash});
 const login = a => a.handle("tv","/login",{pin});
-const action = (a, {state:{version, instance},access}, op, value) => a.handle("tv","/command",{op,version,instance,value},access);
+const action = (a, {state:{version, instance},access}, op, value) => a.handle("tv","/command",{op,version,instance,value,protocol:3},access);
 const launches = a => a.actions.filter(r=>r.method==="launch" && r.id!==APP).map(r=>r.id);
+for(const [op,value] of [["grant",60],["parent_free",30],["reset_day"],["configure",{enabled:false}],["unlock"]]) {
+  test(`${op}: return once from quota PIN screen; HA never changes an unrelated foreground`,async()=>{
+    const a=await open({session_limit_seconds:1});a.open();await a.advance(1000);a.finish();await a.advance(400);a.front(APP);
+    const state=await a.handle("ha","/status");
+    const result=await a.handle("ha","/command",{protocol:3,version:state.version,instance:state.instance,op,value});
+    assert.equal(result.return_result,"reopened");assert.deepEqual(launches(a),[YT]);await a.stop();
+    const b=await open({session_limit_seconds:1});b.open();await b.advance(1000);b.finish();await b.advance(400);b.front(other);
+    const current=await b.handle("ha","/status");
+    await b.handle("ha","/command",{protocol:3,version:current.version,instance:current.instance,op,value});
+    assert.deepEqual(launches(b),[]);await b.stop();
+  });
+}
 function show(a, id) {
   a.residents([id]); a.front(id); a.event("background",id);
   a.front(""); a.front(HOME); a.event("launch",APP); a.front(APP); a.front(APP);
@@ -86,16 +98,16 @@ test("a brief visit to Community Home keeps only the actual player as a warm ret
   await a.stop();
 });
 
-test("incorrect PIN, failed command, HA unlock and a stale write never launch an app",async()=>{
+test("incorrect PIN and failed commands cannot launch; HA unlock returns only from the locked PIN card",async()=>{
   const a=await open(); show(a,player); a.change("lock");
   const wrong=String((Number(pin)+1)%1000000).padStart(6,"0");
   await assert.rejects(a.handle("tv","/login",{pin:wrong}),/denied/); await a.advance(1000);
   const parent=await login(a);
   await assert.rejects(action(a,parent,"new_session"),/invalid/);
   await assert.rejects(action(a,parent,"configure",{apps:[]}),/denied/);
-  await a.handle("ha","/command",{op:"unlock",instance:parent.state.instance,version:parent.state.version});
+  await a.handle("ha","/command",{op:"unlock",protocol:3,instance:parent.state.instance,version:parent.state.version});
   await assert.rejects(action(a,parent,"unlock"),/conflict/);
-  assert.deepEqual(launches(a),[]); await a.stop();
+  assert.deepEqual(launches(a),[player]); await a.stop();
 });
 
 test("manual unlock while daily quota is exhausted does not return",async()=>{

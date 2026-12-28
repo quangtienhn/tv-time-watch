@@ -1,5 +1,25 @@
 {
   "title": "TV Time Watch",
+  "entity": {
+    "sensor": {
+      "session_remaining_seconds": {"name":"Session remaining"},
+      "remaining_seconds": {"name":"Today remaining"},
+      "used_seconds_today": {"name":"Today used"},
+      "foreground": {"name":"Current app"},
+      "lock_reason": {"name":"Lock reason"}
+    },
+    "binary_sensor": {
+      "locked": {"name":"Locked"}, "parent_free": {"name":"Free viewing"}, "tracking": {"name":"Counting"}
+    }
+  },
+  "services": {
+    "lock": {"name":"Lock", "description":"Set a manual lock."},
+    "unlock": {"name":"Unlock", "description":"Clear manual lock or start a new session if time remains today."},
+    "new_session": {"name":"New session", "description":"Restart the session without resetting today's total."},
+    "grant": {"name":"Grant time", "description":"Increase both limits.", "fields":{"minutes":{"name":"Minutes", "description":"1–1440 whole minutes."}}},
+    "parent_free": {"name":"Free viewing", "description":"Pause metering and bedtime temporarily.", "fields":{"minutes":{"name":"Minutes", "description":"Choose 30, 60, 120 or 180."}}},
+    "reset_day": {"name":"Reset day", "description":"Clear usage, session and bonus. Manual lock and bedtime remain."}
+  },
   "config": {
     "step": {
       "user": {

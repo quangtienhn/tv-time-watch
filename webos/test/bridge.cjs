@@ -16,6 +16,14 @@ async function main() {
       if (op === "verify") {
         const result = await a.handle("tv","/login",{pin});
         await a.handle("tv","/logout",{},result.access); answer = !!result.access;
+      } else if (op === "image") {
+        const id=a.monitor.wallpaper();
+        if (!id) answer=null;
+        else {
+          const [format]=await require("../src/wallpaper.cjs").read(a.dir,id);
+          const raw=require("fs").readFileSync(require("path").join(a.dir,"wallpaper-"+id));
+          answer={format,clean:!raw.includes("private-tag")};
+        }
       } else if (op === "view") {
         a.open(); await a.advance(2500); a.front("other.package"); answer = a.status().used_seconds_today;
       } else if (op === "player") {

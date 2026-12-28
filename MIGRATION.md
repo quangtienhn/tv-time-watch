@@ -1,4 +1,8 @@
-# TV Time Watch 1.2.0 · Chuyển từ bộ thử nghiệm
+# TV Time Watch 1.3.0 · Chuyển phiên bản
+
+**Từ bản chính thức 1.2.0 cùng ID:** làm theo [quy trình nâng và quay lại](UPDATE-INSTRUCTIONS.md). Giữ Config Entry, cặp mTLS, PIN và dữ liệu. Không chạy `init` trên TV đã cấu hình.
+
+## Từ YGuard hoặc bộ thử nghiệm khác định danh
 
 **Cần cài mới.** Không dùng chức năng cập nhật tại chỗ của bản cũ, kể cả khi thấy số phiên bản giống nhau. Tên kho đã chuyển hướng, còn HA và webOS nhận diện phần mềm bằng domain và ID gói.
 

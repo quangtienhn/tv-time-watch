@@ -22,7 +22,7 @@ async function main() {
   if (fs.realpathSync(data) !== "/var/lib/webosbrew/tv-time-watch/data") throw Error();
   const db = store(data), {state:s,recovered} = db.load();
   const app = JSON.parse(fs.readFileSync(`/media/developer/apps/usr/palm/applications/${APP}/appinfo.json`,"utf8"));
-  if (app.id!==APP || app.version!=="1.2.0") throw Error();
+  if (app.id!==APP || app.version!=="1.3.0") throw Error();
   const bus = luna(); let snap;
   try {snap = await bus.snapshot(true);} finally {await bus.dispose();}
   const sample = {node:process.version, app:app.version, mirror:!recovered, stopped:db.stopped(), enabled:s.enabled,
@@ -35,7 +35,7 @@ async function main() {
     const health = JSON.parse(fs.readFileSync(path.join(run,"health.json"),"utf8"));
     const age = Number(process.hrtime.bigint()/1000000n)-health.ms;
     sample.ready = screen.ready===true && !screen.degraded && health.ready && age>=0 && age<8000;
-    sample.matches = screen.version===s.applied && screen.enabled===s.enabled && screen.locked===s.locked;
+    sample.matches = screen.protocol===3 && screen.version===s.applied && screen.enabled===s.enabled && screen.locked===s.locked;
     sample.calendar = health.calendar;
     if (!sample.ready || !sample.matches || !sample.calendar || sample.stopped) process.exitCode = 2;
   }

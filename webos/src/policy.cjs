@@ -1,17 +1,19 @@
 "use strict";
-const {ledger} = require("./quota.cjs");
-const {YT, HOME, managed} = require("./apps.cjs");
+const {ledger,free} = require("./quota.cjs");
+const {YT, HOME, APP, isHome, managed} = require("./apps.cjs");
 
 // Adapted from phase1g/policy.cjs: exact ID, early resident path, foreground
 // fallback, single sequenced flight and independent stop/removal confirmation.
-function policy({state, save, log, close}) {
-  const account = ledger(state, save, log), s = account.state;
+function policy({state, save, log, close, notify, onLock}) {
+  const account = ledger(state, save, log, notify), s = account.state;
   let ready = false, running = new Set(), front = null, pending, inFlight;
   let nextAllowed = 0, seq = 0, attempts = 0, retryAt, degraded = false, retryId;
   const stopped = new Set();
   const residents = row => new Set(row.ids || (row.resident ? [YT] : [])); // single-app trace compatibility
   const recent = [];
-  const watching = () => ready && running.has(front) && managed(s,front) && s.enabled && !s.locked;
+  let standby=false;
+  const counted = () => ready && running.has(front) && managed(s,front);
+  const watching = () => counted() && s.enabled && !s.locked && !free(s);
   const denied = () => s.enabled && s.locked;
   function clearEntry() {
     pending = retryAt = retryId = null;
@@ -49,20 +51,26 @@ function policy({state, save, log, close}) {
   function step(now, row = {source: "tick"}) {
     const {source, appId, event} = row, {ms} = now;
     const wasTracking = watching(), wasDenied = denied();
-    account.advance(now, wasTracking && !row.skipInterval, row.command);
+    const reasonBefore=s.lock_reason;
+    account.advance(now, wasTracking && !row.skipInterval, row.command, counted() && !row.skipInterval,
+      !!row.skipInterval || (source==="gap" && !row.standby));
+    if (denied() && (!wasDenied || reasonBefore!==s.lock_reason || (row.command?.accepted && row.command.op==="lock")))
+      onLock?.(front);
     if (!denied() || !wasDenied || (inFlight && !managed(s,inFlight.id))) { clearEntry(); inFlight = null; }
     if (retryId && !managed(s,retryId)) clearEntry();
     if (source === "gap" || source === "shutdown") {
       if (inFlight) fail(ms, "reader_lost");
       ready = false; front = null; running.clear(); stopped.clear();
       pending = null;
+      standby=row.source==="gap" && row.standby===true;
+      account.observe(now,standby,false,false);
       account.commit(now);
       return;
     }
     if (source === "snapshot") {
       if ((!Array.isArray(row.ids) && typeof row.resident !== "boolean") || !appId || appId === "none")
         throw Error("inconsistent snapshot");
-      ready = true;
+      ready = true;standby=false;
       stopped.clear(); running = residents(row); front = appId;
       if (!managed(s,front) || (retryId && retryId !== front)) clearEntry();
       if (retryAt != null && ms >= retryAt) retryAt = null;
@@ -104,6 +112,8 @@ function policy({state, save, log, close}) {
         pending = {id:appId, start: ms, path: running.has(appId) && front !== appId ? "resident" : "cold"};
     } else if (source !== "tick") throw Error("invalid source");
 
+    const known=ready && !!front && (running.has(front)||isHome(front)||front===APP);
+    account.observe(now,standby || (known && !managed(s,front)),watching(),known);
     account.commit(now, watching());
     if (inFlight) {
       if (inFlight.ok && inFlight.stop && !running.has(inFlight.id)) {
@@ -119,7 +129,7 @@ function policy({state, save, log, close}) {
     issue(ms);
   }
   return {step, state: s, watching, trusted: account.trusted, foreground: () => front,
-    delay: () => watching() ? account.nextTick() : 1000,
+    notice:account.notice, delay: () => s.recovery ? 1000 : account.nextTick(watching()),
     status: () => ({ready, running:running.has(front), front:managed(s,front), watching: watching(), degraded, attempts, flight: inFlight?.seq})};
 }
 module.exports = {policy, YT, HOME};
