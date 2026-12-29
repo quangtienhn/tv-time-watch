@@ -10,5 +10,5 @@ MAX_POLL_INTERVAL = 60
 PAIR_PORT = 17833
 PANEL = "tv-time-watch"
 MODULE = "/tv_time_watch_static/panel.js"
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 PORT = 17832

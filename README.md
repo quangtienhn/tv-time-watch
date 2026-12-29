@@ -1,4 +1,4 @@
-# TV Time Watch 1.3.0
+# TV Time Watch 1.3.1
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="custom_components/tv_time_watch/brand/dark_logo.png">
@@ -7,13 +7,13 @@
 
 Phụ huynh chọn ứng dụng trên TV LG, đặt thời gian cho mỗi phiên và cho cả ngày. TV tự đếm và áp dụng giới hạn khi Home Assistant (HA) mất kết nối. Bảng quản trị HA hiển thị ứng dụng đang mở, cho phép khóa, mở khóa và cấp thêm phút.
 
-**Bản chờ duyệt, chưa nghiệm thu trên thiết bị thật.** Đang dùng TV Time Watch 1.2.0 chính thức? [Nâng tại chỗ](UPDATE-INSTRUCTIONS.md) để giữ dữ liệu, PIN và ghép nối. Cài lần đầu hoặc chuyển từ `youtube_guard`? Xem [cài mới](CLEAN-INSTALL.md). Kiểm tra [định danh](IDENTIFIERS.md) trên cả TV và HA vì các bản thử cũ có thể trùng tên hiển thị.
+**Bản 1.3.1 chỉ cập nhật Home Assistant.** TV đang chạy App và Monitor 1.3.0 giữ nguyên bộ cài, PIN và ghép nối. Xem [hướng dẫn nâng tại chỗ](UPDATE-INSTRUCTIONS.md). Cài lần đầu hoặc chuyển từ `youtube_guard`? Xem [cài mới](CLEAN-INSTALL.md) và kiểm tra [định danh](IDENTIFIERS.md).
 
-[Bộ cài để duyệt trong GitHub Actions](https://github.com/quangtienhn/tv-time-watch/actions/workflows/check.yml) · [Xử lý sự cố](TROUBLESHOOTING.md) · [Kết quả kiểm thử](TEST-REPORT.md). Tải artifact đúng commit của PR, giải nén lớp ZIP ngoài và đối chiếu `SHA256SUMS`. Các URL release trong manifest chỉ có hiệu lực khi phát hành.
+[Tích hợp HA 1.3.1](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.1) · [Bộ TV 1.3.0](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.0) · [Xử lý sự cố](TROUBLESHOOTING.md) · [Kiểm thử CI](https://github.com/quangtienhn/tv-time-watch/actions/workflows/check.yml). Đối chiếu `SHA256SUMS` của từng phiên bản trước khi cài.
 
 | Thành phần | Tệp tải | Vai trò |
 |---|---|---|
-| Home Assistant | `tv-time-watch-1.3.0.zip` | Giải nén dưới `/config`, tạo `custom_components/tv_time_watch/` |
+| Home Assistant | [tv-time-watch-1.3.1.zip](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.3.1/tv-time-watch-1.3.1.zip) | Giải nén dưới `/config`, tạo `custom_components/tv_time_watch/` |
 | LG webOS | `com.local.tvtimewatch_1.3.0_all.ipk` | Màn hình PIN và quản trị tại TV |
 | Monitor | `tv-time-watch-monitor-1.3.0.tar.gz` | Theo dõi ứng dụng, lưu hạn mức, giao tiếp mTLS và mẫu khởi động |
 
@@ -28,7 +28,7 @@ Phụ huynh chọn ứng dụng trên TV LG, đặt thời gian cho mỗi phiên
 1. Sau khi ghép, vào **TV Time Watch** trên thanh bên hoặc `/tv-time-watch`. Tùy chọn **Configure** cho phép ẩn lối tắt. Chỉ quản trị viên dùng được bảng và API.
 2. Mở ứng dụng trên TV → **Phát hiện ngay** → **Thêm và lưu**. Panel kiểm tra lại đích trước khi ghi. Nếu đang sửa hoặc bị khóa, dùng **Thêm vào bản nháp**. **Quét ứng dụng trên TV** cho phép tìm và chọn nhiều, rồi **Thêm vào bản nháp → Lưu danh sách**. Có thể nhập ID ở mục thu gọn. Được đặt tên, tắt và bỏ từng dòng, tối đa 12 kể cả dòng tắt. Danh sách rỗng ngừng tính giờ ứng dụng; giờ ngủ vẫn có hiệu lực.
 3. Kiểm tra **30 phút/phiên, 70 phút/ngày, bước cấp 10 phút**, điều chỉnh và **Lưu cài đặt**. Mặc định chỉ chọn YouTube, quản lý tắt. Chọn **Bật quản lý** khi đã sẵn sàng. Hãy đối chiếu trạng thái sau mỗi thay đổi.
-4. Chỉ ứng dụng đang ở trước và được chọn mới tính giờ. Tạm dừng video trong ứng dụng vẫn tính giờ. Đổi ứng dụng không làm mới phiên. Bảng đọc lại mỗi 10 giây khi hiển thị. Ngày mặc định đổi lúc 00:00 UTC+7.
+4. Chỉ ứng dụng đang ở trước và được chọn mới tính giờ. Tạm dừng video trong ứng dụng vẫn tính giờ. Đổi ứng dụng không làm mới phiên. Chọn **Đọc lại từ TV** để lấy trạng thái ngay. Ngày mặc định đổi lúc 00:00 UTC+7.
 5. Đặt hạn mức riêng thứ Hai–Sáu và thứ Bảy–Chủ nhật. Giá trị 0 tắt giới hạn tương ứng. Thứ thay đổi lúc nửa đêm; tổng ngày chỉ làm mới vào giờ đã chọn. Nghỉ liên tục đủ 5 phút mặc định sẽ bắt đầu phiên mới nếu trạng thái TV đáng tin cậy. Đặt khoảng nghỉ 0 để tắt, hoặc 1–60 phút.
 6. **Cấp thêm** tăng cả hai hạn mức đến lần làm mới ngày. Mức nhanh chỉ chọn số phút; bấm cấp để xác nhận. **Phiên mới** giữ tổng ngày. Khi hết phiên và còn giờ hôm nay, **Mở khóa** bắt đầu phiên mới. Hết ngày cần cấp thêm hoặc **Đặt lại ngày**. Lệnh này xóa tổng, phiên và thưởng. **Xóa phút thưởng** có thể khóa ngay.
 7. **Giờ ngủ** mặc định tắt, có thể qua đêm; giờ đầu bằng giờ cuối sẽ không khóa. Khi bật quản lý, TV yêu cầu mã cả ở Home và ứng dụng ngoài danh sách. **Xem tự do** 30/60/120/180 phút tạm dừng tính và bỏ qua giờ ngủ, phiên và ngày. Khóa thủ công và phục hồi vẫn ưu tiên. Khi kết nối mất, đọc lại trước khi gửi lệnh tiếp.
@@ -36,7 +36,7 @@ Phụ huynh chọn ứng dụng trên TV LG, đặt thời gian cho mỗi phiên
 
 ## Home Assistant
 
-Năm sensor: thời gian còn lại trong phiên và ngày, đã dùng hôm nay (giây), ID ứng dụng hiện tại và lý do khóa. Hạn mức vô hạn trả `unknown` cho thời gian còn lại. Ba binary sensor: khóa, xem tự do, đang tính giờ. Khi không đọc được monitor, các entity thành `unavailable`. Panel và entity chia sẻ kết quả, tự đọc sau 12 giây nếu không có cập nhật. ID hiện tại có thể được HA ghi lịch sử, xem [quyền riêng tư](SECURITY.md).
+Năm sensor: thời gian còn lại trong phiên và ngày, đã dùng hôm nay (giây), ID ứng dụng hiện tại và lý do khóa. Hạn mức vô hạn trả `unknown` cho thời gian còn lại. Ba binary sensor: khóa, xem tự do, đang tính giờ. Khi không đọc được monitor, các entity thành `unavailable`. Bảng và entity dùng chung lịch đọc mỗi 20 giây, kể cả khi đóng bảng. Vào **Configure** để chọn chu kỳ 10–60 giây. ID hiện tại có thể được HA ghi lịch sử, xem [quyền riêng tư](SECURITY.md).
 
 Trong **Developer Tools → Actions**, dùng tài khoản quản trị và chọn `tv_time_watch.lock`, `unlock`, `new_session`, `reset_day`, `grant` (bắt buộc `minutes`: số nguyên 1–1440) hoặc `parent_free` (`minutes`: 30, 60, 120 mặc định, 180). Tất cả cùng tiền tố `tv_time_watch.`. Lệnh thiếu ngữ cảnh người quản trị, kể cả tự động hóa ẩn danh, sẽ bị từ chối. Không tự gửi lại lệnh chưa xác nhận.
 
