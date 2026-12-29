@@ -1,5 +1,25 @@
 {
   "title": "TV Time Watch",
+  "entity": {
+    "sensor": {
+      "session_remaining_seconds": {"name":"Còn trong phiên"},
+      "remaining_seconds": {"name":"Còn hôm nay"},
+      "used_seconds_today": {"name":"Đã dùng hôm nay"},
+      "foreground": {"name":"Ứng dụng hiện tại"},
+      "lock_reason": {"name":"Lý do khóa"}
+    },
+    "binary_sensor": {
+      "locked": {"name":"Đang khóa"}, "parent_free": {"name":"Xem tự do"}, "tracking": {"name":"Đang tính giờ"}
+    }
+  },
+  "services": {
+    "lock": {"name":"Khóa", "description":"Bật khóa thủ công."},
+    "unlock": {"name":"Mở khóa", "description":"Gỡ khóa thủ công hoặc bắt đầu phiên mới nếu còn giờ hôm nay."},
+    "new_session": {"name":"Phiên mới", "description":"Đặt lại phiên và giữ tổng thời gian trong ngày."},
+    "grant": {"name":"Cấp thêm", "description":"Cộng thêm thời gian cho cả phiên và ngày.", "fields":{"minutes":{"name":"Số phút", "description":"Số nguyên từ 1 đến 1440."}}},
+    "parent_free": {"name":"Xem tự do", "description":"Tạm ngưng tính giờ và giờ ngủ.", "fields":{"minutes":{"name":"Số phút", "description":"Chọn 30, 60, 120 hoặc 180."}}},
+    "reset_day": {"name":"Đặt lại ngày", "description":"Xóa giờ đã xem, phiên và phút thưởng. Vẫn giữ khóa thủ công và giờ ngủ."}
+  },
   "config": {
     "step": {
       "user": {

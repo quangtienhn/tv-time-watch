@@ -1,29 +1,51 @@
 "use strict";
 const {policy, YT} = require("./policy.cjs");
-const {publicState, validCommand, day} = require("./quota.cjs");
+const {publicState, validCommand, day, sleeping, free} = require("./quota.cjs");
 const {luna, feeds} = require("./luna.cjs");
 const {APP, eligible, isHome, managed, validApps} = require("./apps.cjs");
 const {navigation} = require("./navigation.cjs");
 const BACKOFF = [2000, 5000, 15000, 60000];
 
 // No SSH heartbeat in persistent mode. Timers check the local policy only.
-function watch({db, clock, log, alive, exit, makeBus = luna, health = () => {},
+function watch({db, clock, log, alive, exit, makeBus = luna, health = () => {}, notify, scan,
                 later = setTimeout, cancel = clearTimeout}) {
   const {state, recovered} = db.startup();
   if (recovered) log("state_recovered");
   if (state.recovery) log("recovery_locked");
   let session, tick, reconnect, failures = 0, last, stopping = false, draining;
   const nav = navigation(clock);
+  const catalog=require("./catalog.cjs").catalog(scan,()=>clock().ms);
   // Short-lived suggestions for the paired HA admin. Do not record times,
   // persist a history or expose the list on the public PIN screen.
   const detected = new Set();
   let promptUntil = 0, promptTimer, lastForeground, awaitingHome = false, closingId;
-  const engine = policy({state, save: db.save, close: dispatch, log(event, fields) {
+  let revoke=()=>{},lastApp, foregroundName, nextSleepPrompt=0, sleepPending=false;
+  const engine = policy({state, save: db.save, close: dispatch, notify, onLock(id) {
+    revoke(); nextSleepPrompt=0;
+    if (id!==APP) lastApp=engine.state.apps?.find(a=>a.id===id)?.name || (id===YT?"YouTube":eligible(id)?id:null);
+  }, log(event, fields) {
     if (event === "confirmed" && awaitingHome) promptUntil = last.ms + 7000;
     if (event === "enforcement_degraded") clearPrompt();
     log(event, fields);
   }});
   function clearPrompt() { awaitingHome = false; promptUntil = 0; cancel(promptTimer); }
+  // Do not close Home or an unmetered application. Request the native PIN UI
+  // only while a new foreground and power snapshot still agree.
+  function bedtime() {
+    const s=engine.state;
+    return !s.recovery && s.enabled && s.locked && sleeping(s) && !free(s);
+  }
+  function sleepPrompt() {
+    const link=session,front=engine.foreground();
+    if(!link?.ready || !bedtime() || !front || front===APP || awaitingHome || engine.status().flight ||
+       sleepPending || last.ms<nextSleepPrompt || stopping)return;
+    sleepPending=true;nextSleepPrompt=last.ms+2500;
+    link.bus.snapshot(false).then(async snap=>{
+      if(link!==session || !link.ready || stopping || !alive() || db.stopped() || !bedtime() ||
+         engine.foreground()!==front || snap.appId!==front || awaitingHome)return;
+      await link.bus.prompt();
+    }).catch(()=>log("sleep_prompt_unavailable")).finally(()=>{sleepPending=false;});
+  }
   function maybePrompt(row) {
     if (!engine.state.enabled || !engine.state.locked || !session?.ready) return clearPrompt();
     if (!awaitingHome) return;
@@ -73,6 +95,7 @@ function watch({db, clock, log, alive, exit, makeBus = luna, health = () => {},
   function stop(why = "stop", code = 0) {
     if (stopping) return;
     stopping = true;
+    catalog.clear();
     nav.reset();
     cancel(tick); cancel(reconnect); clearPrompt();
     const link = session;
@@ -95,6 +118,7 @@ function watch({db, clock, log, alive, exit, makeBus = luna, health = () => {},
       if (db.stopped() || !alive()) return stop("parent_stop");
       throw Error("unsafe dispatch");
     }
+    lastApp=engine.state.apps?.find(a=>a.id===d.id)?.name || (d.id===YT?"YouTube":d.id);
     clearPrompt(); awaitingHome = true; lastForeground = null; closingId = d.id;
     const version = link.version;
     const reply = safe(r => {
@@ -119,11 +143,19 @@ function watch({db, clock, log, alive, exit, makeBus = luna, health = () => {},
     const missed = gapSinceLast(now);
     last = now;
     if (missed && session) return disconnect(session, "scheduler_gap", true);
+    const prior=engine.state.enabled && engine.state.lock_reason;
     const result = engine.step(row.source === "snapshot" ? {...now, serviceUtc: row.serviceUtc} : now, row);
     if (stopping) return;
+    // A settings edit or automatic expiry can end a lock without a return.
+    // Do not carry that old target into an unrelated later lock on this card.
+    if(prior && !engine.state.locked && (!row.command || (row.command.op==="configure" &&
+       row.command.value.enabled!==false && !(prior==="sleep" && row.command.value.sleep_enabled===false))))nav.reset();
+    if(!engine.state.locked)lastApp=null;
     nav.observe(row, now.ms);
     maybePrompt(row);
+    sleepPrompt();
     if (row.source === "foreground" || row.source === "snapshot") {
+      foregroundName=row.title ? {id:row.appId,name:row.title} : null;
       if (eligible(engine.foreground())) {
         detected.delete(row.appId);
         detected.add(row.appId);
@@ -142,13 +174,14 @@ function watch({db, clock, log, alive, exit, makeBus = luna, health = () => {},
   }
   function disconnect(link, reason, skip = false) {
     if (!link || session !== link || stopping) return;
-    clearPrompt(); nav.reset(); detected.clear();
+    clearPrompt(); nav.reset(); detected.clear(); foregroundName=null;
+    catalog.clear();
     session = null;
     const now = clock();
     skip = skip || gapSinceLast(now);
     last = now;
     const disposed = drain(link);
-    engine.step(now, {source: "gap", skipInterval: skip});
+    engine.step(now, {source: "gap", skipInterval: skip, standby:reason==="standby"});
     if (link.readySince != null && now.ms - link.readySince >= 60000) failures = 0;
     const delay = BACKOFF[Math.min(failures++, BACKOFF.length - 1)];
     log("disconnected", {reason, delay});
@@ -188,7 +221,7 @@ function watch({db, clock, log, alive, exit, makeBus = luna, health = () => {},
     }), () => {}).catch(() => {});
   }
   function snapshotFailed(link, error, skip = false) {
-    disconnect(link, error?.code === "SCREEN_SAVER" ? "screen_saver" : "snapshot", skip);
+    disconnect(link, error?.code === "SCREEN_SAVER" ? "screen_saver" : error?.code==="STANDBY" ? "standby" : "snapshot", skip);
   }
   function observePower(link) {
     // Optional, one attempt per connection. The three required event streams
@@ -199,7 +232,7 @@ function watch({db, clock, log, alive, exit, makeBus = luna, health = () => {},
       if (session === link) log("power_snapshot_only");
     });
     link.bus.observePower(safe(row => {
-      if (row.active === false) disconnect(link, row.screenSaver ? "screen_saver" : "inactive", true);
+      if (row.active === false) disconnect(link, row.screenSaver ? "screen_saver" : row.standby?"standby":"inactive", true);
     }), fallback).catch(fallback);
   }
   function scheduleRefresh(link) {
@@ -274,13 +307,15 @@ function watch({db, clock, log, alive, exit, makeBus = luna, health = () => {},
       background: s.background, message: s.message, show_remaining: false} : publicState(s);
     const foreground = !stopping && h.ready ? engine.foreground() : null;
     return {...values, foreground, selectable:eligible(foreground), detected:[...detected].reverse(),
+      ...(foreground && foregroundName?.id===foreground ? {foreground_name:foregroundName.name}:{}),
+      last_app:s.locked?lastApp||null:null,notice:engine.notice(),
       ready: !stopping && h.ready, tracking: h.watching, calendar: !!engine.trusted(),
       degraded: h.degraded || !!s.recovery || !h.ready || stopping, recovered: !!recovered};
   }
   function command(c) {
     if (stopping || db.stopped() || engine.state.recovery) throw Error("recovery");
     if (c.version !== engine.state.applied) throw Error("conflict");
-    if (!validCommand(c, engine.state) || (c.op === "confirm_date" &&
+    if (!validCommand(c, engine.state) || (c.op==="parent_free" && !engine.trusted()) || (c.op === "confirm_date" &&
         (c.value !== day(clock().wall) || c.value < engine.state.last_reset_date))) throw Error("invalid");
     const mutation = {op: c.op, value: c.value, version: c.version};
     safe(input)({source: "tick", command: mutation});
@@ -312,6 +347,15 @@ function watch({db, clock, log, alive, exit, makeBus = luna, health = () => {},
     return nav.resume(link.bus, engine.state, () => !stopping && alive() && !db.stopped() && session === link && link.ready &&
       engine.foreground() === APP && engine.state.applied === version && authorized());
   }
-  return {stop, status, command, checkApps, resume, verifier: () => engine.state.pin, children: () => session?.bus.children() || []};
+  async function discover(){
+    const link=session;
+    if(stopping || !link?.ready || engine.state.recovery || engine.status().flight || awaitingHome)throw Error("unavailable");
+    const result=await catalog.read();
+    if(stopping || session!==link || !link.ready)throw Error("unavailable");
+    return result;
+  }
+  return {stop, status, command, checkApps, resume, discover, clearCatalog:catalog.clear, onLock:fn=>{revoke=fn;},
+    wallpaper:()=>engine.state.wallpaper,
+    verifier: () => engine.state.pin, children: () => session?.bus.children() || []};
 }
 module.exports = {watch, BACKOFF};

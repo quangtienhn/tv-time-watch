@@ -9,6 +9,7 @@ import sys
 import tempfile
 from http.client import HTTPSConnection
 from importlib.metadata import version
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -27,8 +28,10 @@ from homeassistant import auth, config_entries, loader
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 from homeassistant.components import frontend
 from homeassistant.components.http import HomeAssistantHTTP
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import device_registry, entity_registry, frame, translation
+from PIL import Image, PngImagePlugin
 
 import custom_components
 from custom_components import tv_time_watch as integration
@@ -123,8 +126,11 @@ async def exercise(bridge, tv_first):
                 'legacy files unchanged: ' + ('config flow' if tv_first else 'YAML import and retry'))
         require(panel.require_admin and panel.sidebar_title=='TV Time Watch' and panel.sidebar_icon=='mdi:television', 'admin-only custom panel registered')
 
+        contexts = {}
+
         async def headers(group):
             user = await hass.auth.async_create_user('test', group_ids=[group])
+            contexts[group] = Context(user_id=user.id)
             refresh = await hass.auth.async_create_refresh_token(user, client_id='http://127.0.0.1/')
             return {'Authorization': 'Bearer ' + hass.auth.async_create_access_token(refresh)}
 
@@ -147,7 +153,7 @@ async def exercise(bridge, tv_first):
                 return value
 
             def cmd(state, op, value=None):
-                result = {k: state[k] for k in ('instance', 'version')}
+                result = {k: state[k] for k in ('instance', 'version', 'protocol')}
                 result['op'] = op
                 if value is not None:
                     result['value'] = value
@@ -163,6 +169,94 @@ async def exercise(bridge, tv_first):
             s = await request()
             require(not s['enabled'] and s['remaining_seconds'] == 4200, 'default status')
             require(s['apps']==[{'id':'youtube.leanback.v4','name':'YouTube','track':True}], 'default app selection')
+            entities = entity_registry.async_entries_for_config_entry(entity_registry.async_get(hass), entry.entry_id)
+            require(len(entities) == 8 and len({e.device_id for e in entities}) == 1 and all(e.device_id and
+                    e.unique_id.startswith(entry.entry_id+'_') for e in entities), 'eight entities on the paired device with permanent IDs')
+
+            def sensor(key):
+                return hass.states.get(next(e.entity_id for e in entities if e.unique_id == entry.entry_id+'_'+key)).state
+
+            require(float(sensor('remaining_seconds')) == 4200 and sensor('tracking') == 'off' and
+                    sensor('lock_reason') == 'none', 'sensors project the actual snapshot')
+            catalog_url = url + '/apps'
+            require((await http.get(catalog_url, headers=member)).status == 403 and
+                    (await http.get(catalog_url)).status == 401 and
+                    (await http.get(catalog_url+'?q=test', headers=admin)).status == 400, 'catalog admin and input checks')
+            first = await (await http.get(catalog_url, headers=admin)).json()
+            second = await (await http.get(catalog_url, headers=admin)).json()
+            require(first['items'] == second['items'] == [] and not first['cached'] and second['cached'] and
+                    first['instance'] == s['instance'] and await request() == s, 'on-demand cached mTLS catalog does not mutate policy')
+
+            async def service(name, values=None, user=GROUP_ID_ADMIN):
+                await hass.services.async_call(integration.DOMAIN, name, values or {}, blocking=True, context=contexts.get(user))
+
+            for group in (GROUP_ID_USER, None):
+                try:
+                    await service('lock', user=group)
+                except Unauthorized:
+                    continue
+                raise AssertionError('service authorization')
+            require(await request() == s, 'member and anonymous services refused before mutation')
+            legacy = {key:v for key,v in s.items() if key not in {'protocol','capabilities'}}
+            legacy = client_module._status(legacy)
+            with patch.object(entry.runtime_data.client, 'request', return_value=(200,legacy)) as old:
+                try:
+                    await service('grant', {'minutes':1})
+                except HomeAssistantError:
+                    pass
+                else:
+                    raise AssertionError('service accepted missing protocol')
+                require(old.call_count == 1 and old.call_args.args == (None,) and
+                        (await http.get(catalog_url, headers=admin)).status == 409,
+                        'legacy status only: service stops before writing and catalog disabled')
+            require(await request() == s, 'return from legacy status leaves usage and version intact')
+            await service('lock')
+            require(sensor('lock_reason') == 'manual' and sensor('locked') == 'on', 'admin service lock and entity update')
+            await service('unlock')
+            await service('new_session')
+            await service('grant', {'minutes': 5})
+            require(float(sensor('session_remaining_seconds')) == 2100 and float(sensor('remaining_seconds')) == 4500,
+                    'service grant increases both limits')
+            await service('reset_day')
+            await service('parent_free')
+            require(sensor('parent_free') == 'on' and float(sensor('remaining_seconds')) == 4200, 'service reset and free viewing')
+            s = await request(cmd(await request(), 'stop_parent_free'))
+            await service('parent_free', {'minutes':'30'})
+            require((await request())['free_remaining_seconds']==1800, 'frontend selector value maps to 30 minutes')
+            s = await request(cmd(await request(), 'stop_parent_free'))
+            await request({k:v for k,v in cmd(s, 'lock').items() if k!='protocol'}, status=400)
+            require(await request() == s, 'missing write protocol fails closed')
+            for bad in ({'sleep_end':'24:00'}, {'session_gap_minutes':True}, {'bonus_options':[1,1]},
+                        {'daily_quota_seconds':0,'daily_quota_weekend_seconds':60}):
+                await request(cmd(s,'configure',bad), status=400)
+            require(await request() == s, 'invalid mixed settings never apply')
+            image_url = url + '/wallpaper'
+
+            async def photo(state, raw, status=200, user=admin):
+                headers = {**user, 'Content-Type':'application/octet-stream', 'X-TV-Action':'upload' if raw else 'remove',
+                           **{'X-TV-'+k: str(state[k]) for k in ('version','protocol','instance')}}
+                reply = await http.post(image_url, headers=headers, data=raw)
+                assert reply.status == status, (reply.status, status)
+                if status == 200:
+                    return await reply.json()
+
+            await photo(s, b'bad', 403, member)
+            await photo(s, b'bad', 400)
+            for kind in ('JPEG','PNG','WEBP'):
+                raw = BytesIO()
+                meta = PngImagePlugin.PngInfo()
+                meta.add_text('note','private-tag')
+                Image.new('RGB', (32, 16), 'navy').save(raw, kind, pnginfo=meta, exif=b'Exif\0\0private-tag',
+                                                         xmp=b'private-tag', comment=b'private-tag')
+                prev = s
+                s = await photo(s, raw.getvalue())
+                await photo(prev, b'', 409)
+                await photo(s, raw.getvalue()[:25], 400)
+                saved = await bridge.send('image')
+                require(saved == {'format': 'image/'+kind.lower(), 'clean': True} and s['background']=='custom'
+                        and await request() == s, kind+' stripped, corrupted and stale writes preserve last image')
+            s = await photo(s, b'')
+            require(s['background']=='mountains' and not await bridge.send('image'), 'remove custom image returns to default')
             selected = [*s['apps'],{'id':'org.example.player','name':'Phim gia đình','track':True}]
             s=await request(cmd(s,'configure',{'apps':selected}))
             require(s['apps']==selected and s['remaining_seconds']==4200, 'select a second app over mTLS')
@@ -180,6 +274,13 @@ async def exercise(bridge, tv_first):
             require(not s['session_used_seconds'] and s['remaining_seconds']==2400, 'start session over mTLS')
             await bridge.send('offline')
             await request(cmd(s, 'grant', 500), status=503)
+            require(all(hass.states.get(e.entity_id).state == 'unavailable' for e in entities), 'all entities unavailable offline')
+            try:
+                await service('grant', {'minutes':1})
+            except HomeAssistantError:
+                require(True, 'offline service fails without retaining the command')
+            else:
+                raise AssertionError('offline service succeeded')
             require(await bridge.send('view') == 2.5, 'local metering with HA connection lost')
             await bridge.send('online')
             s = await request()

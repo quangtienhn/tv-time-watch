@@ -1,5 +1,5 @@
 #!/bin/sh
-# TV Time Watch 1.2.0. Install once as init.d/70-tv-time-watch.
+# TV Time Watch 1.3.0. Install once as init.d/70-tv-time-watch.
 umask 077
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export PATH

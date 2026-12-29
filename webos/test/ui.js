@@ -44,6 +44,7 @@ async function run() {
   await wait("Session lock",()=>$("title").textContent.includes("hết giờ của phiên"));
   check("TV branding",d.title==="TV Time Watch" && d.querySelector(".brand").textContent==="TV Time Watch");
   check("Two clocks",$("session").textContent==="00:00" && $("daily").textContent==="58:00");
+  check("No Home shortcut, last app and HA status",!$("home") && $("context").textContent.includes("YouTube") && $("context").textContent.includes("Home Assistant"));
   fits("1920×1080 PIN"); checkFocus("D-pad gate"); $("keypad").firstChild.focus();
   press(39); press(13); check("Keypad OK",$("dots").querySelectorAll(".filled").length===1); press(8);
   enter(next); await wait("Incorrect PIN",()=>$("notice").textContent.includes("không đúng"));
@@ -65,14 +66,23 @@ async function run() {
   enter(pin); await wait("Parent returns after pairing",()=>!$("admin").hidden);
   const rows = $("settings").children;
   for(const i of [0,1,2,3,4,5]) rows[i].lastChild.click();
+  for(const i of [1,2]) {
+    $("pages").children[i].focus();press(13);checkFocus("D-pad settings page "+i);fits("1280×720 page "+i);
+    rows[0].lastChild.click(); rows[1].lastChild.click();
+    if(i===1)rows[2].lastChild.click();
+  }
+  $("pages").firstChild.click();
   $("text").value="Nghỉ một lát nhé!"; $("save").click();
   await wait("Settings saved",()=>$("feedback").textContent.includes("Đã lưu"));
   const state = await fixture("GET");
+  check("Schedule, bonus and session gap",state.session_limit_weekday_seconds===180 && state.daily_quota_weekday_seconds===3660 &&
+    state.session_gap_minutes===6 && state.bonus_options[0]===6 && state.bonus_options[1]===11);
   check("TV policy, message, wallpaper and hidden time",state.message===$("text").value && state.background==="ocean" &&
     !state.show_remaining && state.reset_minute===15 && state.session_limit_seconds===180 && state.daily_quota_seconds===3660 && state.extra_step_seconds===660);
   action("Tạm tắt quản lý"); await wait("TV disable",()=>$("badge").textContent==="Đã tạm tắt");
   action("Bật quản lý"); await wait("TV enable",()=>$("badge").textContent==="Đang quản lý");
-  action("Khóa ứng dụng"); await wait("TV manual lock",()=>$("feedback").textContent.includes("thủ công"));
+  action("Khóa ứng dụng"); await wait("TV manual lock revokes token",()=>$("admin").hidden && $("title").textContent.includes("tạm khóa"));
+  enter(pin);await wait("Fresh PIN for locked TV",()=>!$("admin").hidden);
   $("changePin").click(); enter(next); enter(next); await wait("PIN changed",()=>$("notice").textContent.includes("Đã đổi"));
   await wait("Customized lock screen",()=>$("message").textContent===state.message && $("meters").hidden && $("landscape").style.backgroundImage.includes("ocean.svg"));
   enter(next); await wait("New PIN",()=>!$("admin").hidden); press(461); check("Back signs out",$("admin").hidden);
@@ -84,10 +94,10 @@ async function run() {
   field("unlock").click(); await wait("HA unlock",()=>!panel.busy && field("status").textContent==="Đang bật");
   field("grantM").value="5"; field("grant").click(); await wait("HA grant",()=>!panel.busy && panel.state.extra_seconds===300);
   field("message").value="Chờ bố mẹ"; field("message").dispatchEvent(new Event("input"));
-  await fixture("POST",{op:"lock",instance:panel.state.instance,version:panel.state.version}); await panel.load();
+  await fixture("POST",{op:"lock",protocol:3,instance:panel.state.instance,version:panel.state.version}); await panel.load();
   check("HA stale edit blocked",field("save").disabled && field("message").value==="Chờ bố mẹ");
-  field("reload").click();await wait("HA refresh",()=>!panel.busy && !field("save").disabled);
-  field("limit").value="30";field("quota").value="60";field("save").click();
+  const ask=window.confirm;window.confirm=()=>true;field("reload").click();window.confirm=ask;await wait("HA refresh",()=>!panel.busy && !field("save").disabled);
+  field("limit").value=field("weekLimit").value="30";field("quota").value=field("weekQuota").value="60";field("save").click();
   await wait("HA save",()=>!panel.busy && panel.state.session_limit_seconds===1800);
   field("new").value=field("repeat").value=pin; const version=panel.state.version; await field("pin").onclick();
   check("HA PIN reset",panel.state.version===version+1 && !field("new").value && !field("repeat").value);
@@ -109,6 +119,12 @@ async function run() {
   const after=await fixture("GET");
   check("No retry and no quota refund",(await fixture("launches")).length===2 && after.used_seconds_today===121 && !after.session_used_seconds);
   fits("1280×720 PIN");
+  await panel.load();field("sleep").value="on";field("sleepStart").value="11:00";field("sleepEnd").value="18:00";field("save").click();
+  await wait("Sleep lock and reopen time",()=>$("title").textContent.includes("18:00"));
+  enter(pin);await wait("PIN during sleep",()=>!$("admin").hidden);action("Xem 2 giờ");
+  await wait("Free viewing on lock screen",()=>$("admin").hidden && $("alert").textContent.includes("2:00:00"));
+  enter(pin);await wait("PIN while free",()=>!$("admin").hidden);action("Tắt xem 2 giờ");
+  await wait("Stopping free viewing requires new PIN",()=>$("admin").hidden && $("title").textContent.includes("18:00"));
   document.querySelector("#result").textContent=`PASS · ${checks.length} kiểm tra giao diện mô phỏng`;
 }
 run().catch(e=>{document.querySelector("#result").textContent="FAIL · "+e.message;});

@@ -18,13 +18,14 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
       - name: Install test dependencies
@@ -46,4 +47,11 @@ jobs:
           python -B tools/release.py
           python -B tools/release.py --verify
           python -B tests/package.py
-          (cd "dist/1.2.0/$GITHUB_SHA" && sha256sum -c SHA256SUMS)
+          (cd "dist/1.3.0/$(git rev-parse HEAD)" && sha256sum -c SHA256SUMS)
+      - name: Retain review packages
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tv-time-watch-1.3.0-${{ github.event.pull_request.head.sha }}
+          path: dist/1.3.0/*/*
+          if-no-files-found: error

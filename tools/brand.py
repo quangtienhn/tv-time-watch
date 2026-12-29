@@ -13,7 +13,8 @@ out = root / "custom_components/tv_time_watch/brand"
 icon = (art / "icon.svg").read_text(encoding="utf-8")
 wordmark = (art / "wordmark.svg").read_text(encoding="utf-8")
 logo = wordmark.replace('<g id="symbol"/>', icon.split(">", 1)[1].split("</svg>")[0])
-sources = {"icon": icon, "logo": logo, "dark_logo": logo.replace("#18363D", "#E2F6F5")}
+sources = {"icon": icon, "dark_icon": icon.replace("#076863", "#087973"),
+           "logo": logo, "dark_logo": logo.replace("#18363D", "#E2F6F5")}
 out.mkdir(exist_ok=True)
 for name, source in sources.items():
     for suffix, zoom in [("", 2), ("@2x", 4)]:

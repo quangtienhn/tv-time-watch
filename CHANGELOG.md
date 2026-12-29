@@ -1,5 +1,15 @@
 # TV Time Watch · Lịch sử phát hành
 
-- [1.2.0](RELEASE-NOTES.md): định danh mới cho HA và webOS, ghép mới, hạn mức chung nhiều ứng dụng, bảo vệ Home và phục hồi sau chế độ nghỉ. Đọc [cách cài mới](CLEAN-INSTALL.md) trước khi thay bộ cũ.
+## [1.3.0](RELEASE-NOTES.md) · Chờ duyệt
+
+- Giữ domain, gói TV, hook, cổng, schema 2 và cặp mTLS. Nâng từ 1.2.0 tại chỗ; lệnh cần protocol 3. Bảng mới chỉ đọc khi monitor cũ.
+- Quét theo yêu cầu, bộ nhớ đệm 60 giây, tìm kiếm, chọn nhiều, lưu nhanh có kiểm tra lại và bản nháp riêng.
+- Hạn mức theo thứ, giá trị 0, giờ ngủ, nghỉ giữa phiên mặc định 5 phút, thưởng dùng chung, đặt lại ngày/thưởng, xem tự do có thời hạn và cảnh báo 10/2 phút.
+- Khóa mới hủy phiên PIN. Màn hình TV hiển thị đích, lý do, giờ mở, ghép HA và đồng hồ; mở lại ứng dụng có điều kiện. Ảnh nền JPG/PNG/WebP qua mTLS.
+- HA bổ sung 8 entity, 6 action, bản dịch Anh/Việt, biến thể icon tối và kiểm tra tài nguyên qua API Brands.
+
+## Các bản trước
+
+- [1.2.0](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.2.0): định danh mới cho HA và webOS, ghép mới, hạn mức chung nhiều ứng dụng, bảo vệ Home và phục hồi sau chế độ nghỉ.
 - [1.1.2](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.1.2): mốc quay lui trước lần đổi định danh. Giữ nguyên gói, tag và hướng dẫn tại thời điểm công bố.
 - [Các bản trước](https://github.com/quangtienhn/tv-time-watch/releases): lịch sử kho được giữ nguyên khi đổi tên.

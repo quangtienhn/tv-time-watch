@@ -83,21 +83,23 @@ class Packages(unittest.TestCase):
                                           'release-manifest.json', 'SHA256SUMS'})
         self.assertEqual(self.assets['SHA256SUMS'], sums({k:v for k,v in self.assets.items() if k!='SHA256SUMS'}))
         self.assertEqual(self.meta['commit'], self.commit)
-        self.assertEqual(self.meta['tag'], 'v1.2.0')
+        self.assertEqual(self.meta['tag'], 'v1.3.0')
+        self.assertFalse(self.meta['cleanInstallRequired'])
+        self.assertEqual((self.meta['upgradeFrom'], self.meta['stateSchema'], self.meta['protocol']), ('1.2.0',2,3))
         self.assertEqual(set(self.meta['assets']), self.assets.keys()-{'release-manifest.json','SHA256SUMS'})
         for name, info in self.meta['assets'].items():
             self.assertEqual(info, {'bytes':len(self.assets[name]), 'sha256':sha(self.assets[name]),
-                                    'url':r.DOWNLOAD+name, 'version':'1.2.0'})
+                                    'url':r.DOWNLOAD+name, 'version':'1.3.0'})
 
     def test_ha_metadata(self):
-        self.assertEqual(len(self.runtime), 15)
+        self.assertEqual(len(self.runtime), 22)
         self.assertEqual(set(self.runtime), {'custom_components/tv_time_watch/'+n for n in r.RUNTIME})
         for name, data in self.runtime.items():
             self.assertEqual(data, (ROOT/name).read_bytes())
         m = json.loads(self.runtime[r.PREFIX+'manifest.json'])
-        self.assertEqual([m['domain'],m['version'],m['name']], ['tv_time_watch','1.2.0','TV Time Watch'])
+        self.assertEqual([m['domain'],m['version'],m['name']], ['tv_time_watch','1.3.0','TV Time Watch'])
         self.assertEqual(m['codeowners'], ['@quangtienhn'])
-        self.assertEqual(m['dependencies'], ['frontend','http','panel_custom'])
+        self.assertEqual(m['dependencies'], ['frontend','http','panel_custom','brands'])
         self.assertTrue(m['config_flow'] and m['single_config_entry'] and not m['requirements'])
         self.assertEqual(m['categories'], ['media_entertainment.tv_streaming'])
         self.assertEqual(m['connectivity'], ['network'])
@@ -112,7 +114,7 @@ class Packages(unittest.TestCase):
         en,vi = (json.loads(self.runtime[r.PREFIX+'translations/'+lang+'.json']) for lang in ('en','vi'))
         self.assertEqual(keys(en), keys(vi))
         for suffix, scale in [('',1),('@2x',2)]:
-            for name, width in [('icon',256),('logo',1028),('dark_logo',1028)]:
+            for name, width in [('icon',256),('dark_icon',256),('logo',1028),('dark_logo',1028)]:
                 data = self.runtime[r.PREFIX+f'brand/{name}{suffix}.png']
                 self.assertEqual(struct.unpack('>II',data[16:24]), (width*scale,256*scale))
                 self.assertTrue(data[25]==6 and data[-8:-4]==b'IEND')
@@ -125,14 +127,14 @@ class Packages(unittest.TestCase):
         self.assertEqual(set(self.control), {'control'})
         fields = dict(line.split(': ',1) for line in self.control['control'].decode().splitlines())
         self.assertEqual([fields[k] for k in ('Package','Version','Architecture','Description')],
-                         ['com.local.tvtimewatch','1.2.0','all','TV Time Watch'])
+                         ['com.local.tvtimewatch','1.3.0','all','TV Time Watch'])
         self.assertEqual(int(fields['Installed-Size']),sum(map(len,self.palm.values())))
         self.assertEqual(len(self.palm),10)
         ui = {n:self.palm[f'usr/palm/applications/{APP}/{n}'] for n in TV}
         self.assertEqual(ui, {n:(ROOT/'webos/tv'/n).read_bytes() for n in TV})
         self.assertEqual(self.monitor['UI.SHA256SUMS'],sums(ui))
         package = json.loads(self.palm[f'usr/palm/packages/{APP}/packageinfo.json'])
-        self.assertEqual((package['app'],package['id'],package['version'],package['services']), (APP,APP,'1.2.0',[]))
+        self.assertEqual((package['app'],package['id'],package['version'],package['services']), (APP,APP,'1.3.0',[]))
         inventory = json.loads(self.monitor['src/installed-ui.json'])
         for path, data in self.palm.items():
             n = path.removeprefix('usr/palm/')
@@ -143,7 +145,7 @@ class Packages(unittest.TestCase):
         hook = '70-tv-time-watch.example'
         files = self.monitor
         self.assertEqual(set(files), {'src/'+n for n in SRC} | {'src/installed-ui.json', 'VERSION', 'UI.SHA256SUMS', 'SHA256SUMS',hook})
-        self.assertEqual(files['VERSION'],b'1.2.0\n')
+        self.assertEqual(files['VERSION'],b'1.3.0\n')
         self.assertEqual(files['SHA256SUMS'],sums({k:v for k,v in files.items() if k not in (hook,'SHA256SUMS')}))
         self.assertEqual(self.meta['webOS']['startupSha256'],sha(files[hook]))
         self.assertIn(sha(files['SHA256SUMS']).encode(),files[hook])
@@ -179,7 +181,7 @@ class Packages(unittest.TestCase):
                 path.parent.mkdir(parents=True,exist_ok=True)
                 path.write_bytes(content)
         probe = ('from custom_components.tv_time_watch import config_flow, const, client; '
-                 'assert (const.DOMAIN, const.PANEL, const.VERSION)==("tv_time_watch","tv-time-watch","1.2.0"); '
+                  'assert (const.DOMAIN, const.PANEL, const.VERSION)==("tv_time_watch","tv-time-watch","1.3.0"); '
                  'assert const.PORT == 17832 and const.PAIR_PORT == 17833')
         env = {**os.environ,'PYTHONPATH':os.pathsep.join([str(lab/'config'),os.environ.get('PYTHONPATH','')])}
         subprocess.run([sys.executable,'-B','-c',probe],cwd=lab/'config',check=True,env=env,timeout=90)

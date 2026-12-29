@@ -1,0 +1,21 @@
+lock: {}
+unlock: {}
+new_session: {}
+reset_day: {}
+grant:
+  fields:
+    minutes:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 1440
+          mode: box
+parent_free:
+  fields:
+    minutes:
+      default: "120"
+      example: "60"
+      selector:
+        select:
+          options: ["30", "60", "120", "180"]

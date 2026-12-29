@@ -7,7 +7,7 @@ test("first start is disabled; schema v2 and settings validation", () => {
   const s = initial(at(0), placeholder);
   assert.equal(s.schema, 2); assert.equal(s.enabled, false); assert.equal(s.session_limit_seconds, 1800);
   assert.equal(s.daily_quota_seconds, 4200); assert.equal(s.reset_minute, 0);
-  for (const value of [{}, {enabled: 1}, {daily_quota_seconds: 0}, {session_limit_seconds: 86401},
+  for (const value of [{}, {enabled: 1}, {daily_quota_seconds: -1}, {session_limit_seconds: 86401},
     {message: "\n"}, {reset_minute: 1440}, {extra_step_seconds: .5}, {background: "http://example.org"}, {pin: 1}])
     assert(!validCommand({version: 1, op: "configure", value}, s));
   for (const bad of [{schema: 1}, {used_ms: -1}, {session_ms: 1.1}, {locked: true}, {pin: null}, {reserved_ms: 1}])
@@ -26,7 +26,8 @@ test("two 30 minute sessions share 60 minutes; strictly independent locks and gr
   a.command(1802000, "new_session"); assert.equal(a.status().used_seconds_today, 1800);
   a.step(3602000); assert.equal(a.status().lock_reason, "daily_quota");
   a.command(3602000, "unlock"); assert.equal(a.status().available_seconds, 0);
-  a.command(3602000, "grant", 600); assert.equal(a.status().lock_reason, "session_limit");
+  a.command(3602000, "grant", 600); assert.equal(a.status().lock_reason, null);
+  assert.equal(a.status().session_remaining_seconds,600);
   a.command(3602000, "new_session"); assert.equal(a.status().available_seconds, 600);
   a.step(4202000); assert.equal(a.status().lock_reason, "daily_quota");
   assert.equal(a.status().used_seconds_today, 4200);

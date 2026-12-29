@@ -11,7 +11,7 @@ const apps = [...defaults, movie, {id:other, name:"Tin tức", track:false}];
 const settings = {enabled:true, apps};
 const select = async (a, list, more = {}) => {
   const {instance, version} = await a.handle("ha","/status");
-  return a.handle("ha","/command",{op:"configure", instance, version, value:{apps:list, ...more}});
+  return a.handle("ha","/command",{op:"configure", protocol:3,instance, version, value:{apps:list, ...more}});
 };
 const ids = a => a.actions.map(x => x.id);
 const community = "com.mbs.communityhome", helper = "com.mbs.communityhomehelper";

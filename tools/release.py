@@ -14,7 +14,7 @@ from archives import APP, SRC, TV, archive, as_json, check, ipk, read, sha, sums
 ROOT = Path(__file__).resolve().parents[1]
 DOMAIN = 'tv_time_watch'
 PREFIX = f'custom_components/{DOMAIN}/'
-VERSION = '1.2.0'
+VERSION = '1.3.0'
 TAG = 'v' + VERSION
 REPO = 'https://github.com/quangtienhn/tv-time-watch'
 DOWNLOAD = f'{REPO}/releases/download/{TAG}/'
@@ -22,8 +22,11 @@ HA = f'tv-time-watch-{VERSION}.zip'
 IPK = f'{APP}_{VERSION}_all.ipk'
 MONITOR = f'tv-time-watch-monitor-{VERSION}.tar.gz'
 HOOK = '70-tv-time-watch'
-DOCS = ('README.md', 'CLEAN-INSTALL.md', 'TROUBLESHOOTING.md', 'IDENTIFIERS.md', 'TEST-REPORT.md', 'RELEASE-NOTES.md')
+DOCS = ('README.md', 'CLEAN-INSTALL.md', 'TROUBLESHOOTING.md', 'IDENTIFIERS.md', 'TEST-REPORT.md', 'RELEASE-NOTES.md',
+        'UPDATE-INSTRUCTIONS.md', 'SECURITY.md', 'CHANGELOG.md', 'MIGRATION.md', 'RELEASE-CHECKLIST.md')
 RUNTIME = ('__init__.py', 'client.py', 'config_flow.py', 'const.py', 'manifest.json', 'pairing.py', 'panel.js',
+           'sensor.py', 'binary_sensor.py', 'entity.py', 'services.yaml', 'wallpaper.py',
+           'brand/dark_icon.png', 'brand/dark_icon@2x.png',
            'translations/en.json', 'translations/vi.json', 'brand/icon.png', 'brand/icon@2x.png',
            'brand/logo.png', 'brand/logo@2x.png', 'brand/dark_logo.png', 'brand/dark_logo@2x.png')
 
@@ -103,7 +106,9 @@ def build(commit):
     manifest = {
         'name': 'TV Time Watch', 'version': VERSION, 'tag': TAG, 'commit': commit,
         'repository': REPO, 'source': f'{REPO}/tree/{commit}', 'release': f'{REPO}/releases/tag/{TAG}',
-        'cleanInstallRequired': True, 'rollback': REPO+'/releases/tag/v1.1.2',
+        'cleanInstallRequired': False, 'upgradeFrom': '1.2.0', 'rollback': REPO+'/releases/tag/v1.2.0',
+        'upgradeGuide': 'UPDATE-INSTRUCTIONS.md', 'stateSchema': 2, 'protocol': 3,
+        'realDeviceAcceptance': 'pending', 'releaseUrls': 'reserved until publication',
         'homeAssistant': {'domain': DOMAIN, 'panel': '/tv-time-watch', 'minimumCore': '2026.10.0'},
         'webOS': {'appId': APP, 'architecture': 'all', 'firmware': '10.3.2-33', 'node': '16.20.2',
                   'monitor': '/var/lib/webosbrew/tv-time-watch', 'startup': '/var/lib/webosbrew/init.d/'+HOOK,

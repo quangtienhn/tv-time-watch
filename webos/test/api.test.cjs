@@ -5,7 +5,7 @@ const {network} = require("../src/pairing.cjs");
 const {simulation} = require("./tv.cjs"), {assert} = require("./helpers.cjs");
 const code = () => String(crypto.randomInt(0,1000000)).padStart(6, "0");
 const different = pin => (pin[0] === "0" ? "1" : "0") + pin.slice(1);
-const command = ({instance, version}, op, value) => ({op, value, instance, version});
+const command = ({instance, version}, op, value) => ({op, value, instance, version,protocol:3});
 test("PIN: invalid format, same wrong input, retry cooldown, single verification, logout and expiry", async () => {
   const pin = code(), hash = await verifier(pin); let ms = 0;
   const auth = authentication(() => hash, () => ms);

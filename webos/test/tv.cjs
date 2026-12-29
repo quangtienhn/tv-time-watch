@@ -49,7 +49,7 @@ async function simulation(settings, options = {}) {
       assert.equal(args[4], "luna://com.webos.applicationManager/" + method);
       if (!options.recovery) {
         const {state, recovered} = db.load(); assert(!recovered && !state.reserved_ms);
-        if (method === "launch" && id !== APP) assert(!state.locked);
+          if (method === "launch" && id !== APP) assert(!state.enabled || !state.locked);
         else assert(state.locked && state.enabled);
         if (method === "closeByAppId") assert(require("../src/apps.cjs").managed(state,id));
       }
@@ -74,7 +74,8 @@ async function simulation(settings, options = {}) {
     }
     ms = end;
   }
-  const monitor = watch({db, clock, alive: () => owner, log: (event, row) => logs.push({event, ...row}),
+  const monitor = watch({db, clock, alive: () => owner, notify:options.notify,
+    scan:options.scan || (async()=>({returnValue:true,apps:[]})),log: (event, row) => logs.push({event, ...row}),
     exit: c => exits.push(c), later, cancel, makeBus: () => luna({spawn, later, cancel})});
   const handle = controller(monitor, () => ms, options.pairing);
   const event = (event, appId = YT) => readers.getAppLifeEvents.send({event, appId});

@@ -15,7 +15,7 @@ EPOCH = 1798243200
 TV = ['appinfo.json', 'icon.png', 'largeIcon.png', 'index.html', 'mountains.svg', 'night.svg', 'ocean.svg', 'screen.css', 'screen.js']
 SRC = ['api.cjs', 'apps.cjs', 'backoff.sh', 'boot.cjs', 'check.cjs', 'ctl.cjs', 'device.cjs',
        'installed-ui.cjs', 'luna.cjs', 'navigation.cjs', 'pairing.cjs', 'parent.sh', 'pin.cjs',
-       'policy.cjs', 'quota.cjs', 'run.cjs', 'storage.cjs', 'supervise.sh', 'watch.cjs']
+       'policy.cjs', 'quota.cjs', 'run.cjs', 'storage.cjs', 'supervise.sh', 'watch.cjs', 'catalog.cjs', 'wallpaper.cjs']
 
 
 def check(ok, what):

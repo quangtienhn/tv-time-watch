@@ -1,4 +1,4 @@
-# TV Time Watch 1.2.0 · Bảo mật
+# TV Time Watch 1.3.0 · Bảo mật
 
 Chỉ sử dụng trên mạng riêng tin cậy. TV có quyền quản trị hệ thống, HA và các quản trị viên HA đều thuộc phạm vi tin cậy. Không chuyển tiếp cổng ra Internet. Dùng HTTPS cho giao diện quản trị. Người dùng thường không được phép đọc hoặc gửi lệnh trên bảng. Mọi quản trị viên HA có thể thay hạn mức và đặt lại PIN.
 
@@ -8,3 +8,10 @@ Chỉ sử dụng trên mạng riêng tin cậy. TV có quyền quản trị h�
 - Không bật ghi nội dung yêu cầu ở proxy. Không gửi khóa, chứng chỉ, mã ghép, dữ liệu PIN, nhật ký thô, ảnh màn hình riêng, địa chỉ mạng hoặc bản sao cấu hình lên GitHub. Khi cần báo cáo vấn đề nhạy cảm, liên hệ riêng người quản lý dự án. Chỉ dùng issue công khai cho thông tin đã loại dữ liệu riêng.
 
 SHA-256 giúp kiểm tra tệp tải xuống. Bản phát hành không kèm chữ ký độc lập. Rà soát nguồn và quyền của từng thành phần trước khi dùng.
+
+## Rà soát 1.3.0
+
+- API quản trị HA và sáu action kiểm tra quyền. Action cần ngữ cảnh quản trị viên đang hoạt động. Kênh ghép tạm không phục vụ danh mục hoặc ảnh. Kênh điều khiển chỉ nhận chứng chỉ hợp lệ. Không thêm cổng. Lệnh xung đột dừng tại `protocol/instance/version`; client không tự thử lại. Mỗi lần khóa mới thu hồi quyền quản trị TV, token trong RAM tối đa 120 giây.
+- **Quyền đọc entity khác quyền điều khiển.** Người có quyền đọc entity có thể thấy ID foreground và trạng thái khóa. HA có thể lưu lịch sử thay đổi. Kiểm tra quyền trên thiết bị, tắt entity ứng dụng hoặc loại khỏi Recorder nếu không muốn lưu lịch sử. Danh mục quét, PIN và cặp không đưa vào entity. Chỉ người quản trị quét, không nhận đường dẫn ảnh từ ứng dụng. Danh mục chỉ ở RAM, một lượt đang chạy, 60 giây cache, 10 giây chờ sau lỗi. Giới hạn 256 KiB/512 dòng từ Luna, tối đa 128 dòng và 32 KiB khi trả. Kiểm tra lại metadata với ứng dụng mới bật, bảo vệ ID hệ thống cả khi nhập tay.
+- Ảnh nền là giao dịch riêng: admin HA → Pillow trong executor (kiểm tra, giải mã, một khung hình) → mTLS → kiểm tra định dạng tại TV, tách metadata, ghi tệp mới riêng tư, sau đó đổi tham chiếu cùng lần ghi sổ. Không nén lại. JPEG bỏ APP1/12/13/COM, PNG loại eXIf, văn bản và thời gian, WebP bỏ EXIF/XMP và cập nhật VP8X. Chỉ đọc ảnh qua loopback của TV. Khi mất nguồn giữa hai bước có thể còn tệp chưa tham chiếu; bảo vệ toàn bộ `data/`. Lệnh xóa không đụng tệp `wallpaper.jpg` thủ công đời cũ. Đây không phải công cụ ẩn danh ảnh; nội dung hình vẫn có thể chứa thông tin riêng.
+- Giới hạn: firmware và phần mềm có quyền hệ thống thuộc phạm vi tin cậy. Khóa dựa trên sự kiện ứng dụng, đóng ứng dụng được quản lý và đưa thẻ PIN lên trước trong giờ ngủ. Không bảo đảm chặn mọi lớp phủ, phím hệ thống, HDMI hoặc khi quyền Luna mất. Không dùng thay cho giám sát của người lớn. Chưa đo tải hoặc kiểm tra hoạt động lâu dài trên thiết bị.

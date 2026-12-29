@@ -1,8 +1,8 @@
 // The template and icons are constant. TV and user data are only assigned as text or values.
 const icon = path => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
   stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
-const minutes = (id, title) => `<label>${title}<input id="${id}" type="number" inputmode="numeric"
-  required min="1" max="1440" step="1"></label>`;
+const minutes = (id, title, min=1, max=1440) => `<label>${title}<input id="${id}" type="number" inputmode="numeric"
+  required min="${min}" max="${max}" step="1"></label>`;
 const clock = (id, title) => `<div class="clock"><div>${title}</div><strong id="${id}">—</strong>
   <div class="track" aria-hidden="true"><div id="${id}Bar"></div></div><p id="${id}Used"></p></div>`;
 const layout = `<style>
@@ -10,7 +10,7 @@ const layout = `<style>
     --ink:var(--primary-text-color,#192f37); --paper:var(--card-background-color,#fff);
     --accent:#076863; --on-accent:#fff; --warning:#964215;
     --sub:color-mix(in srgb,var(--ink) 76%,var(--paper));
-    --line:color-mix(in srgb,var(--ink) 52%,var(--paper));
+    --line:var(--divider-color,color-mix(in srgb,var(--ink) 52%,var(--paper)));
     --edge:color-mix(in srgb,var(--ink) 56%,var(--paper));
     --tint:color-mix(in srgb,var(--accent) 9%,var(--paper));
     display:block;height:100%;overflow:auto;container-type:inline-size;color-scheme:light;
@@ -46,6 +46,23 @@ const layout = `<style>
   .track div {width:0;height:100%;background:var(--accent);border-radius:8px}
   #dailyBar {background:color-mix(in srgb,var(--accent) 48%,#5685ed)}
   #appEditor {display:grid;gap:16px}
+  summary {color:var(--accent);cursor:pointer;font-weight:600;padding:10px 0}
+  #results {max-height:300px;overflow:auto;overscroll-behavior:contain}
+  #results label {display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding:8px 4px}
+  #results input {width:22px;flex:none;margin:0;accent-color:var(--accent)}
+  #results span {flex:1}
+  #scanInfo,#scanError {margin-top:6px}
+  #quick,.choices {display:flex;gap:8px;flex-wrap:wrap}
+  #quick button {width:auto;flex:1;padding-inline:8px}
+  #quick [aria-pressed=true] {background:var(--tint);color:var(--accent);border-color:currentColor}
+  .choices {align-items:center}
+  #freePill {display:inline-block;margin-top:8px;border-radius:20px;padding:6px 12px;color:var(--accent);background:var(--tint);font-weight:600}
+  #catalog {display:grid;gap:8px}
+  #catalog button {justify-self:end}
+  .clock strong {overflow-wrap:anywhere}
+  #uploadBox {border-top:1px solid var(--line);padding-top:8px}
+  #photo {margin-block:8px}
+  #notice,#scanError {color:var(--warning)}
   #detected {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   #detected button {max-width:100%;font-size:14px;overflow-wrap:anywhere}
   .current,.appRow,.add,.appFooter {display:flex;align-items:center;gap:12px}
@@ -138,24 +155,33 @@ const layout = `<style>
 </div></header>
 <main lang="vi">
   <section class="card summary wide" aria-labelledby="overview">
-    <div><h2 id="overview">Quản lý giờ xem</h2><div id="status" role="status">Đang kết nối…</div><p id="detail"></p></div>
+    <div><h2 id="overview">Tổng quan</h2><div id="status" role="status">Đang kết nối…</div><p id="detail"></p>
+      <p id="freePill" hidden></p><p id="notice"></p></div>
     ${clock("session", "Còn trong phiên")}${clock("daily", "Còn hôm nay")}
   </section>
   <section class="card wide" aria-labelledby="appsTitle">
     <h2 id="appsTitle">${icon("M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z")}Ứng dụng tính giờ</h2>
     <p id="legacy" hidden>TV không trả về danh sách ứng dụng. Kiểm tra phiên bản ứng dụng và bộ theo dõi TV Time Watch trên TV.</p>
     <div id="appEditor" hidden>
-      <div class="current"><div><p>Đang hiển thị trên TV</p><strong id="foreground"></strong><code id="foregroundId"></code><p id="tracking"></p></div>
-        <button id="addCurrent" hidden>Thêm ứng dụng này</button></div>
-      <p>Các ứng dụng đang bật dùng chung thời gian mỗi phiên và mỗi ngày. Mở ứng dụng trên TV để lấy ID hoặc nhập ID bên dưới.</p>
+      <div class="current">${icon("M3 4h18v13H3zM8 21h8M12 17v4")}<div><p>Đang hiển thị trên TV</p><strong id="foreground"></strong><code id="foregroundId"></code><p id="tracking"></p><p id="managed"></p></div>
+        <div class="choices"><button id="detect">Phát hiện ngay</button><button id="addCurrent" hidden>Thêm vào bản nháp</button>
+          <button id="addSave" class="primary" hidden>Thêm và lưu</button></div></div>
+      <p>Các ứng dụng đang bật dùng chung thời gian mỗi phiên và mỗi ngày.</p>
+      <div><button id="scan">${icon("M10 4a6 6 0 1 1 0 12a6 6 0 1 1 0-12M15 15l6 6")}Quét ứng dụng trên TV</button>
+        <p id="scanInfo" role="status"></p><p id="scanError" role="alert"></p></div>
+      <div id="catalog" hidden>
+        <label>Tìm theo tên hoặc ID<input id="filter" type="search" autocomplete="off"></label>
+        <div id="results"></div><div class="choices"><button id="closeScan">Hủy chọn</button><button id="applyScan">Thêm vào bản nháp</button></div>
+      </div>
       <div id="detected" hidden></div>
       <template id="appRow"><div class="appRow">
         <label><span>Tên ứng dụng<code></code></span><input maxlength="32" placeholder="Dùng ID làm tên"></label>
         <button role="switch"></button><button>Bỏ</button>
       </div></template>
       <div id="appList"></div>
-      <div class="add"><label>ID ứng dụng webOS<input id="appId" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ví dụ: youtube.leanback.v4"></label>
-        <button id="addApp" type="button">Thêm</button></div>
+      <details id="manual"><summary>Thêm ứng dụng bằng ID thủ công</summary>
+        <div class="add"><label>ID ứng dụng webOS<input id="appId" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ví dụ: youtube.leanback.v4"></label>
+          <button id="addApp" type="button">Thêm</button></div></details>
       <div class="appFooter"><p id="appCount" role="status"></p><button id="saveApps" class="primary">Lưu danh sách</button></div>
     </div>
   </section>
@@ -166,15 +192,27 @@ const layout = `<style>
       <button id="new_session" class="wide" aria-describedby="sessionHint">${icon("M4 12a8 8 0 1 1 2 5M4 5v7h7M12 8v5l3 2")}Phiên mới</button>
     </div>
     <p id="sessionHint">Phiên mới bắt đầu lại từ 0 phút đã xem. Tổng thời gian đã dùng hôm nay vẫn được giữ.</p>
+    <div id="quick" aria-label="Chọn số phút cấp thêm"></div>
     <div class="fields grant">${minutes("grantM", "Số phút cấp thêm")}
       <button id="grant" class="primary" aria-describedby="grantHint">${icon("M5 12h14M12 5v14")}Cấp thêm</button>
     </div>
-    <p id="grantHint">Phút cấp thêm chỉ tăng hạn mức hôm nay. Nếu đã hết phiên, hãy chọn Phiên mới.</p>
+    <p id="grantHint">Cấp thêm cho cả phiên và ngày. Giờ ngủ và khóa thủ công vẫn áp dụng.</p>
+    <div class="fields"><button id="reset_bonus">Xóa phút thưởng</button><button id="reset_day">Đặt lại ngày</button></div>
+    <div class="fields grant"><label>Xem tự do<select id="duration"><option value="30">30 phút</option><option value="60">1 giờ</option>
+      <option value="120" selected>2 giờ</option><option value="180">3 giờ</option></select></label>
+      <button id="parent_free">Xem 2 giờ</button><button id="stop_parent_free" hidden>Tắt xem 2 giờ</button></div>
+    <p>Không tính giờ và tạm bỏ qua giờ ngủ. Khóa thủ công vẫn có hiệu lực.</p>
   </section>
   <section class="card" aria-labelledby="settings">
     <h2 id="settings">${icon("M3 4h18v13H3zM8 21h8M12 17v4")}Cài đặt trên TV</h2>
     <div class="fields settings">
-      ${minutes("limit", "Phút mỗi phiên")}${minutes("quota", "Phút mỗi ngày")}
+      <p class="wide">0 phút: không giới hạn. Giờ địa phương UTC+7.</p>
+      ${minutes("limit", "Phiên · thứ Hai–Sáu",0)}${minutes("quota", "Ngày · thứ Hai–Sáu",0)}
+      ${minutes("weekLimit", "Phiên · cuối tuần",0)}${minutes("weekQuota", "Ngày · cuối tuần",0)}
+      ${minutes("gap", "Nghỉ trước phiên mới (0: tắt)",0,60)}
+      <label>Giờ ngủ<select id="sleep"><option value="off">Tắt</option><option value="on">Bật</option></select></label>
+      <label>Bắt đầu ngủ<input id="sleepStart" type="time" required></label><label>Mở lại<input id="sleepEnd" type="time" required></label>
+      <label class="wide">Mức cấp nhanh (tối đa 8, cách nhau bằng dấu phẩy)<input id="options" maxlength="48" required></label>
       ${minutes("step", "Phút mỗi lần cấp")}<label>Giờ làm mới (UTC+7)<input id="reset" type="time" required></label>
       <label>Ảnh nền<select id="background"><option value="mountains">Hoàng hôn</option><option value="ocean">Biển</option>
         <option value="night">Đêm</option><option value="custom">Ảnh riêng trên TV</option></select></label>
@@ -182,6 +220,10 @@ const layout = `<style>
       <label class="wide">Lời nhắc trên màn hình khóa<input id="message" required maxlength="120"></label>
       <button id="save" class="primary wide">Lưu cài đặt</button>
     </div>
+    <details id="uploadBox"><summary>Ảnh nền riêng</summary>
+      <p>JPG, PNG hoặc WebP tĩnh, tối đa 8 MiB. Thông tin vị trí và hướng xoay EXIF sẽ bị xóa. Lưu cài đặt trước khi đổi ảnh.</p>
+      <label>Chọn ảnh<input id="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+      <div class="fields"><button id="upload">Dùng ảnh này</button><button id="removePhoto">Xóa ảnh riêng</button></div></details>
   </section>
   <section class="card wide" aria-labelledby="parent">
     <h2 id="parent">${icon("M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3")}Mã PIN phụ huynh</h2>
@@ -224,7 +266,33 @@ class TVTimeWatchPanel extends HTMLElement {
       else this.load();
     };
     $("menu").onclick = () => this.dispatchEvent(new CustomEvent("hass-toggle-menu", {bubbles:true, composed:true}));
-    $("reload").onclick = () => this.load(true);
+    $("reload").onclick = () => {
+      if (!(this.editing || this.editingApps || $("appId").value || this.selection?.size) || confirm("Bỏ bản nháp và đọc lại từ TV?")) return this.load(true);
+    };
+    $("detect").onclick = () => this.load();
+    $("addSave").onclick = () => this.quickSave();
+    $("scan").onclick = () => this.scan();
+    $("filter").oninput = () => this.filterApps();
+    $("closeScan").onclick = () => {this.clearCatalog(); $("scan").focus();};
+    $("applyScan").onclick = () => {
+      const rows=this.catalog.items.filter(a=>this.selection.has(a.id) && !this.draftApps.some(b=>b.id===a.id));
+      if (!rows.length || rows.length+this.draftApps.length>12) return this.note("Chọn thêm tối đa 12 ứng dụng tính cả các dòng đã tắt.",true);
+      this.draftApps.push(...rows.map(a=>this.newApp(a.id)));
+      this.editingApps=true; this.clearCatalog(); this.drawApps(); $("saveApps").focus();
+      this.note("Đã thêm vào bản nháp. Chọn Lưu danh sách để áp dụng.");
+    };
+    for (const id of ["reset_bonus","reset_day"]) $(id).onclick=()=>{
+      if (confirm(id==="reset_day"?"Xóa thời gian đã xem, phiên và phút thưởng hôm nay?":"Xóa toàn bộ phút thưởng? TV có thể khóa lại ngay.")) return this.send(id);
+    };
+    $("duration").onchange=()=>{$("parent_free").textContent="Xem "+$("duration").selectedOptions[0].textContent;};
+    $("parent_free").onclick=()=>this.send("parent_free",Number($("duration").value));
+    $("stop_parent_free").onclick=()=>this.send("stop_parent_free");
+    $("upload").onclick=()=>{
+      const f=$("photo").files[0];
+      if(!f?.size || f.size>8388608 || !["image/jpeg","image/png","image/webp"].includes(f.type)) return this.note("Chọn ảnh JPG, PNG hoặc WebP tối đa 8 MiB.",true);
+      return this.send("wallpaper",f);
+    };
+    $("removePhoto").onclick=()=>{if(confirm("Xóa ảnh riêng và dùng nền Hoàng hôn?"))return this.send("wallpaper",null);};
     $("addApp").onclick = () => this.addApp($("appId").value.trim());
     $("appId").onkeydown = e => {
       if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("addApp").click(); }
@@ -253,15 +321,20 @@ class TVTimeWatchPanel extends HTMLElement {
       }
       return this.send("grant", amount);
     };
-    this.shadowRoot.querySelector(".settings").addEventListener("input", () => { this.editing = true; }, true);
+    this.shadowRoot.querySelector(".settings").addEventListener("input", () => { this.editing = true; this.controls(); }, true);
     $("save").onclick = () => {
-      const invalid = ["limit", "quota", "step", "reset", "message"].map($).find(el => !el.checkValidity() || !el.value.trim());
+      const invalid = ["limit", "quota", "weekLimit", "weekQuota", "step", "gap", "sleepStart", "sleepEnd", "reset", "message"].map($).find(el => !el.checkValidity() || !el.value.trim());
       if (invalid) {
         invalid.focus();
-        return this.note("Kiểm tra số phút nguyên (1–1440), giờ làm mới và lời nhắc.", true);
+        return this.note("Kiểm tra số phút, giờ ngủ, giờ làm mới và lời nhắc.", true);
       }
       const [h, m] = $("reset").value.split(":").map(Number);
-      return this.send("configure", {daily_quota_seconds:+$("quota").value * 60, session_limit_seconds:+$("limit").value * 60,
+      const parts=$("options").value.split(",").map(v=>v.trim()), options=parts.map(Number);
+      if (parts.length>8 || parts.some(v=>!/^\d+$/.test(v) || +v<1 || +v>1440) || new Set(options).size!==parts.length)
+        return this.note("Nhập 1–8 mức khác nhau, mỗi mức 1–1440 phút.",true);
+      return this.send("configure", {daily_quota_weekday_seconds:+$("quota").value * 60, session_limit_weekday_seconds:+$("limit").value * 60,
+        daily_quota_weekend_seconds:+$("weekQuota").value*60, session_limit_weekend_seconds:+$("weekLimit").value*60,
+        session_gap_minutes:+$("gap").value, sleep_enabled:$("sleep").value==="on", sleep_start:$("sleepStart").value, sleep_end:$("sleepEnd").value, bonus_options:options,
         extra_step_seconds:+$("step").value * 60, reset_minute:h * 60 + m, message:$("message").value.trim(),
         background:$("background").value, show_remaining:$("show").value === "yes"});
     };
@@ -305,6 +378,7 @@ class TVTimeWatchPanel extends HTMLElement {
   }
   clearPin() { this.$("new").value = this.$("repeat").value = ""; }
   clearState() {
+    this.clearCatalog();
     this.state = null;
     this.editing = this.editingApps = this.stale = false;
     this.draftApps = [];
@@ -312,7 +386,8 @@ class TVTimeWatchPanel extends HTMLElement {
     this.$("detected").replaceChildren();
     this.suggestions = null;
     this.$("appEditor").hidden = this.$("legacy").hidden = true;
-    for (const id of ["foreground", "foregroundId", "tracking", "appCount"]) this.$(id).textContent = "";
+    for (const id of ["foreground", "foregroundId", "tracking", "appCount", "managed", "notice", "freePill", "quick"]) this.$(id).textContent = "";
+    this.$("freePill").hidden=true;
     for (const el of this.shadowRoot.querySelectorAll("input,select")) el.value = "";
     this.status("Đang kết nối…", "", "");
     this.meter("session"); this.meter("daily");
@@ -325,20 +400,93 @@ class TVTimeWatchPanel extends HTMLElement {
   }
   controls() {
     const s = this.state;
-    const blocked = !s?.version || this.stale || this.offline || this.writing;
+    const blocked = !s?.version || s.protocol!==3 || this.stale || this.offline || this.writing;
     for (const el of this.shadowRoot.querySelectorAll("main button,main input,main select")) el.disabled = !!blocked;
     this.$("reload").disabled = !!this.writing;
     if (!blocked) {
       const full = this.draftApps.length >= 12;
+      this.$("scan").disabled=this.scanning || !s.ready || s.capabilities?.appCatalog!==1;
+      this.$("addSave").disabled=full || this.editing || this.editingApps || s.locked || !s.ready || !!this.selection?.size;
+      this.$("parent_free").disabled=!s.calendar || s.manual_lock;
+      this.$("duration").disabled=!!s.parent_free;
+      this.$("upload").disabled=this.$("removePhoto").disabled=this.editing || !this.ha?.fetchWithAuth;
+      for (const box of this.$("results").querySelectorAll("input")) {
+        const present=this.draftApps.some(app=>app.id===box.value);
+        box.checked=present || this.selection.has(box.value);
+        box.disabled=present || !!box.dataset.blocked;
+      }
+      this.$("applyScan").disabled=!this.selection?.size;
       for (const id of ["addApp", "addCurrent"]) this.$(id).disabled = full || !s.apps;
       for (const b of this.$("detected").children) if (b.tagName === "BUTTON") b.disabled = full || !s.apps;
       this.$("saveApps").disabled = !this.editingApps || !s.apps;
-      this.$("new_session").disabled = s.manual_lock || !s.remaining_seconds;
+      this.$("new_session").disabled = s.manual_lock || (s.daily_quota_seconds!==0 && !s.remaining_seconds);
       this.$("grant").disabled = s.extra_seconds >= 86400;
       if (!window.isSecureContext || !crypto.subtle) {
         for (const id of ["new", "repeat", "pin"]) this.$(id).disabled = true;
       }
     }
+  }
+  newApp(id) {
+    const title=this.catalog?.items.find(a=>a.id===id)?.title || (this.state.foreground===id && this.state.foreground_name);
+    return {id,name:title && title.length<=32 ? title : id,track:true};
+  }
+  async quickSave() {
+    const s=this.state, id=s.foreground, gen=this.generation;
+    if (this.busy || this.$("addSave").disabled || this.$("addSave").hidden || this.$("appId").value.trim())
+      return this.note("Hoàn tất bản nháp trước khi thêm nhanh.",true);
+    await this.load();
+    if (gen!==this.generation) return;
+    const fresh=this.state;
+    if (this.$("addSave").disabled || this.$("addSave").hidden || !fresh?.ready || fresh.instance!==s.instance ||
+        fresh.version!==s.version || fresh.foreground!==id || !fresh.selectable || !selectable(id) || this.$("appId").value.trim())
+      return this.note("Trạng thái TV đã đổi. Kiểm tra ứng dụng rồi chọn lại.",true);
+    return this.send("configure",{apps:[...fresh.apps,this.newApp(id)]});
+  }
+  clearCatalog() {
+    this.scanTicket=null; this.scanning=false; this.catalog=null; this.selection=new Set();
+    this.$("results").replaceChildren(); this.$("catalog").hidden=true; this.$("filter").value="";
+    this.$("scanInfo").textContent=this.$("scanError").textContent="";
+  }
+  scanAge() {
+    if (!this.catalog) return;
+    const seconds=Math.floor((performance.now()-this.scannedAt+this.catalog.ageMs)/1000);
+    this.$("scanInfo").textContent=`${this.catalog.items.length} ứng dụng · ${seconds} giây trước` +
+      (this.catalog.cached ? " · Từ bộ nhớ đệm" : "") + (this.catalog.truncated ? " · Danh sách rút gọn" : "") +
+      (seconds>=60 ? " · Có thể đã cũ, hãy quét lại." : "");
+  }
+  filterApps() {
+    const q=this.$("filter").value.trim().toLocaleLowerCase("vi");
+    for (const row of this.$("results").children) row.hidden=!row.textContent.toLocaleLowerCase("vi").includes(q);
+  }
+  async scan() {
+    if (this.$("scan").disabled) return;
+    this.clearCatalog();
+    const $=this.$, ticket=this.scanTicket={};
+    this.scanning=true; this.controls(); $("scanInfo").textContent="Đang quét ứng dụng…";
+    try {
+      const result=await this.ha.callApi("GET","tv_time_watch/apps");
+      if (ticket!==this.scanTicket) return;
+      if (this.offline || !this.state?.ready || result.instance!==this.state.instance || result.schema!==1) throw Error();
+      this.catalog={...result,items:result.items.filter(a=>selectable(a.id))}; this.scannedAt=performance.now();
+      this.scanAge();
+      if (!this.catalog.items.length) return $("scanError").textContent="Không tìm thấy ứng dụng phù hợp.";
+      for (const a of this.catalog.items) {
+        const label=document.createElement("label"), box=document.createElement("input"), name=document.createElement("span"), code=document.createElement("code");
+        box.type="checkbox"; box.value=a.id;
+        if (!a.selectable || !a.title) box.dataset.blocked="true";
+        name.textContent=(a.title || "Chưa rõ tên")+(a.id===this.state.foreground?" · Đang hiển thị":"")+(box.dataset.blocked?" · Chưa xác minh":"");
+        code.textContent=a.id; name.append(code);
+        const symbol=document.createElement("b");symbol.setAttribute("aria-hidden","true");symbol.textContent=Array.from(a.title||"?")[0].toUpperCase();
+        label.append(box,symbol,name); $("results").append(label);
+        box.onchange=()=>{if(box.checked)this.selection.add(a.id);else this.selection.delete(a.id);this.controls();};
+      }
+      $("catalog").hidden=false; this.appStatus();
+    } catch (error) {
+      if (ticket!==this.scanTicket) return;
+      if ([401,403].includes(error?.status_code)) {this.clearState();return;}
+      $("scanInfo").textContent="";
+      $("scanError").textContent="Chưa quét được. Hãy mở ứng dụng trên TV hoặc nhập ID thủ công.";
+    } finally {if(ticket===this.scanTicket){this.scanning=false;this.controls();}}
   }
   addApp(id) {
     const $ = this.$;
@@ -352,7 +500,7 @@ class TVTimeWatchPanel extends HTMLElement {
       return this.note("ID này đã có trong danh sách.", true);
     }
     if ($("appId").value.trim() === id) $("appId").value = "";
-    this.draftApps.push({id, name:"", track:true});
+    this.draftApps.push(this.newApp(id));
     this.editingApps = true;
     this.drawApps();
     $("appList").lastChild.querySelector("input").focus();
@@ -388,11 +536,15 @@ class TVTimeWatchPanel extends HTMLElement {
   appStatus() {
     const $ = this.$, s = this.state, id = s.foreground;
     const current = s.apps.find(a => a.id === id);
-    $("foreground").textContent = current?.name || id || "Chưa xác định";
-    $("foregroundId").textContent = current && current.name !== id ? id : "";
+    const title=current?.name || s.foreground_name || this.catalog?.items.find(a=>a.id===id)?.title;
+    $("foreground").textContent = title || id || "Chưa xác định";
+    $("foregroundId").textContent = title && title !== id ? id : "";
+    $("managed").textContent = current ? (current.track?"Đang được quản lý":"Đã thêm · Đang tắt") :
+      s.selectable && selectable(id) ? "Chưa quản lý" : "Không thể chọn màn hình này";
     $("tracking").textContent = !s.ready ? "Đang đồng bộ" : s.tracking ? "Đang tính giờ" :
       !s.enabled ? "Đã tạm tắt quản lý" : !current?.track ? "Không tính giờ" : s.locked ? "Đã khóa" : "Đang chờ xác nhận";
     $("addCurrent").hidden = !s.ready || !s.selectable || !selectable(id) || this.draftApps.some(a => a.id === id);
+    $("addSave").hidden=$("addCurrent").hidden || this.editingApps || this.editing || s.locked;
     const options = (s.detected || []).filter(item => selectable(item) && item !== id && !this.draftApps.some(a => a.id === item));
     if (this.suggestions !== options.join(",")) {
       this.suggestions = options.join(",");
@@ -419,9 +571,10 @@ class TVTimeWatchPanel extends HTMLElement {
   }
   meter(id, left, used, limit, extra = 0) {
     const $ = this.$;
-    $(id).textContent = limit ? fmt(left) : "—";
+    $(id).textContent = limit ? fmt(left) : limit===0 ? "∞" : "—";
     $(id + "Bar").style.width = limit ? `${Math.min(100, left / (limit + extra) * 100)}%` : "0";
-    $(id + "Used").textContent = limit ? `Đã dùng ${fmt(used)} / ${fmt(limit)}` + (extra ? ` + ${fmt(extra)}` : "") : "";
+    $(id + "Used").textContent = limit ? `Đã dùng ${fmt(used)} / ${fmt(limit)}` + (extra ? ` + ${fmt(extra)}` : "") :
+      limit===0 ? `Không giới hạn · Đã dùng ${fmt(used)}` : "";
   }
   render(s, refresh = false, ownWrite = false) {
     const $ = this.$, old = this.state;
@@ -436,6 +589,8 @@ class TVTimeWatchPanel extends HTMLElement {
       return;
     }
     this.state = s;
+    if (refresh || old?.instance!==s.instance || !s.ready || !s.apps) this.clearCatalog();
+    this.scanAge();
     $("legacy").hidden = !!s.apps;
     $("appEditor").hidden = !s.apps;
     if (refresh) $("appId").value = "";
@@ -446,21 +601,41 @@ class TVTimeWatchPanel extends HTMLElement {
       this.draftApps = s.apps.map(a => ({...a}));
       this.drawApps();
     } else this.appStatus();
-    const reason = {session_limit:"Đã hết giờ của phiên", daily_quota:"Đã hết giờ hôm nay", manual:"Đang khóa thủ công"}[s.lock_reason];
+    const reason = {sleep:`Giờ ngủ đến ${s.sleep_end}`,session_limit:"Đã hết giờ của phiên", daily_quota:"Hết giờ hôm nay. Cấp thêm hoặc đặt lại ngày.", manual:"Đang khóa thủ công"}[s.lock_reason];
     const detail = !s.enabled ? "Tạm ngừng tính giờ" : reason || (s.tracking ? "Đang tính giờ xem" : "Chưa tính giờ xem");
     this.status(s.degraded ? "Cần kiểm tra" : !s.enabled ? "Đã tắt" : s.locked ? "Đã khóa" : "Đang bật",
       `${detail} · phút:giây` + (s.calendar ? "" : " · Giờ TV chưa xác minh"),
       s.degraded || (s.enabled && s.locked) ? "warn" : s.enabled ? "ok" : "");
-    this.meter("session", s.session_remaining_seconds, s.session_used_seconds, s.session_limit_seconds);
+    $("notice").textContent=s.protocol!==3 ? "Chỉ đọc. Cần nâng bộ TV Time Watch trên TV lên 1.3.0." : s.notice || "";
+    $("freePill").hidden=!s.parent_free;
+    $("freePill").textContent=s.parent_free ? `Xem tự do còn ${fmt(s.free_remaining_seconds)}` : "";
+    $("parent_free").hidden=!!s.parent_free_until; $("stop_parent_free").hidden=!s.parent_free_until;
+    if (!$("duration").value) $("duration").value="120";
+    $("duration").onchange();
+    if (!old || JSON.stringify(s.bonus_options)!==JSON.stringify(old.bonus_options)) {
+      $("quick").replaceChildren();
+      for (const amount of s.bonus_options || []) {
+        const b=document.createElement("button"); b.textContent=`+${amount}`;
+        b.setAttribute("aria-label",`Chọn ${amount} phút`);
+        b.onclick=()=>{$("grantM").value=amount; $("grantM").focus();}; $("quick").append(b);
+      }
+    }
+    this.meter("session", s.session_remaining_seconds, s.session_used_seconds, s.session_limit_seconds,s.extra_seconds);
     this.meter("daily", s.remaining_seconds, s.used_seconds_today, s.daily_quota_seconds, s.extra_seconds);
     $("toggle").textContent = s.enabled ? "Tạm tắt" : "Bật quản lý";
     $("lock").hidden = s.manual_lock;
-    $("unlock").hidden = !s.manual_lock;
+    $("unlock").hidden = !s.manual_lock && s.lock_reason!=="session_limit";
     $("sessionHint").textContent = s.manual_lock ? "Mở khóa chỉ gỡ khóa thủ công. Hạn mức phiên và ngày vẫn áp dụng." :
       "Phiên mới bắt đầu lại từ 0 phút đã xem. Tổng thời gian đã dùng hôm nay vẫn được giữ.";
     if (!this.editing && (refresh || !old || changed)) {
-      $("limit").value = s.session_limit_seconds / 60;
-      $("quota").value = s.daily_quota_seconds / 60;
+      $("limit").value = (s.session_limit_weekday_seconds??s.session_limit_seconds)/60;
+      $("quota").value = (s.daily_quota_weekday_seconds??s.daily_quota_seconds)/60;
+      $("weekLimit").value=(s.session_limit_weekend_seconds??s.session_limit_seconds)/60;
+      $("weekQuota").value=(s.daily_quota_weekend_seconds??s.daily_quota_seconds)/60;
+      $("gap").value=s.session_gap_minutes??"";
+      $("sleep").value=s.sleep_enabled?"on":"off";
+      $("sleepStart").value=s.sleep_start||""; $("sleepEnd").value=s.sleep_end||"";
+      $("options").value=(s.bonus_options||[]).join(", ");
       $("step").value = s.extra_step_seconds / 60;
       $("reset").value = [Math.floor(s.reset_minute / 60), s.reset_minute % 60].map(n => String(n).padStart(2,"0")).join(":");
       $("message").value = s.message;
@@ -488,6 +663,7 @@ class TVTimeWatchPanel extends HTMLElement {
     } catch (err) {
       if (generation !== this.generation) return;
       this.offline = true;
+      this.clearCatalog(); this.$("freePill").hidden=true;
       this.clearPin();
       if ([401, 403, 404].includes(err?.status_code)) this.clearState();
       this.status("Mất kết nối", "Dữ liệu có thể đã cũ.", "warn");
@@ -498,7 +674,7 @@ class TVTimeWatchPanel extends HTMLElement {
   }
 
   async send(op, value) {
-    if (!this.interval || this.busy || !this.state || this.stale || this.offline || document.hidden) return this.note("Đang cập nhật. Vui lòng thử lại.", true);
+    if (!this.interval || this.busy || this.state?.protocol!==3 || this.stale || this.offline || document.hidden) return this.note("Đang cập nhật. Vui lòng thử lại.", true);
     const {version, instance} = this.state, generation = this.generation;
     const focus = this.shadowRoot.activeElement;
     this.busy = this.writing = true;
@@ -506,8 +682,17 @@ class TVTimeWatchPanel extends HTMLElement {
     try {
       if (op === "reset_pin") value = await value();
       if (generation !== this.generation || document.hidden) return;
-      const s = await this.ha.callApi("POST", "tv_time_watch", {op, value, version, instance});
+      let s;
+      if (op==="wallpaper") {
+        const response=await this.ha.fetchWithAuth("/api/tv_time_watch/wallpaper",{method:"POST",body:value || new Blob(),
+          headers:{"Content-Type":"application/octet-stream","X-TV-Protocol":"3","X-TV-Instance":instance,
+            "X-TV-Version":String(version),"X-TV-Action":value?"upload":"remove"}});
+        if(!response.ok) throw {status_code:response.status};
+        s=await response.json();
+      } else s = await this.ha.callApi("POST", "tv_time_watch", {op, value, version, instance,protocol:3});
       if (generation !== this.generation) return;
+      if (s.protocol!==3 || s.instance!==instance || !(s.version>version)) throw Error("conflict");
+      if (op==="wallpaper") this.$("photo").value="";
       if (op === "configure" && value.apps) this.editingApps = false;
       else if (op === "configure" && !Object.hasOwn(value, "enabled")) this.editing = false;
       this.render(s, false, true);
@@ -515,6 +700,8 @@ class TVTimeWatchPanel extends HTMLElement {
     } catch (err) {
       if (generation !== this.generation) return;
       this.clearPin();
+      if ([401,403].includes(err?.status_code)) {this.clearState();return;}
+      if (op==="wallpaper" && err?.status_code===400) return this.note("Ảnh không hợp lệ. Nền cũ được giữ nguyên.",true);
       if (op === "configure" && value.apps && err?.status_code === 400)
         return this.note("TV chưa chấp nhận danh sách. Kiểm tra ID và thử tắt ứng dụng chưa cài hoặc không được hỗ trợ.", true);
       this.stale = true;

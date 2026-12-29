@@ -1,5 +1,5 @@
 "use strict";
-// TV Time Watch 1.2.0. Read-only gate before a clean install, never run at boot.
+// TV Time Watch 1.3.0. Read-only gate before a clean install, never run at boot.
 // Previous identifiers are exclusion checks only. Do not read user data or pair files.
 const fs = require("node:fs");
 const root = "/var/lib/webosbrew", palm = "/media/developer/apps/usr/palm";

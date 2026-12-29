@@ -11,16 +11,23 @@ from aiohttp import web
 from homeassistant.components import frontend
 from homeassistant.components.http import KEY_HASS_USER, HomeAssistantView
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
-from homeassistant.const import CONF_HOST
+from homeassistant.const import CONF_HOST, Platform
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
+from homeassistant.exceptions import (
+    ConfigEntryError,
+    ConfigEntryNotReady,
+    HomeAssistantError,
+    Unauthorized,
+)
 from homeassistant.helpers import device_registry
 
 from .client import Client, PairingError, address, valid_command
 from .const import CONF_SIDEBAR, DOMAIN, MODULE, NAME, PANEL, VERSION
 from .pairing import connect
+from .wallpaper import MAX_BYTES, validate_image
 
 _LOGGER = logging.getLogger(__name__)
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 CONFIG_SCHEMA = vol.Schema(
     {vol.Optional(DOMAIN): {vol.Required(CONF_HOST): str}}, extra=vol.ALLOW_EXTRA
 )
@@ -32,6 +39,40 @@ class Runtime:
     module: bytes
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     panel: object | None = None
+    data: dict | None = None
+    listeners: set = field(default_factory=set)
+    timer: asyncio.TimerHandle | None = None
+    scan: asyncio.Future | None = None
+    uploading: bool = False
+
+    def publish(self, hass, routes, data):
+        if routes.active is not self:
+            return
+        self.data = data
+        for listener in tuple(self.listeners):
+            listener()
+        # A panel refresh or successful command also feeds the entities. No
+        # independent poll per entity and no recurring work after unloading.
+        if self.timer:
+            self.timer.cancel()
+        self.timer = hass.loop.call_later(12, lambda: hass.async_create_task(self.poll(hass, routes)))
+
+    async def poll(self, hass, routes):
+        async with self.lock:
+            if routes.active is self:
+                await self.exchange(hass, routes)
+
+    async def exchange(self, hass, routes, command=None, image=None):
+        try:
+            if image is None:
+                code, data = await hass.async_add_executor_job(self.client.request, command)
+            else:
+                code, data = await hass.async_add_executor_job(self.client.wallpaper, command, image)
+        except (OSError, HTTPException, ValueError, RecursionError):
+            code, data = 503, {"error": "offline"}
+        if command is None or code == 200 or code >= 500:
+            self.publish(hass, routes, data if code == 200 else None)
+        return code, data
 
 
 @dataclass(slots=True)
@@ -93,13 +134,134 @@ class TVTimeWatchView(HomeAssistantView):
         async with runtime.lock:
             if self.routes.active is not runtime:
                 raise web.HTTPNotFound
-            try:
-                code, data = await self.hass.async_add_executor_job(runtime.client.request, body)
-            except (OSError, HTTPException, ValueError, RecursionError):
-                code, data = 503, {"error": "offline"}
+            code, data = await runtime.exchange(self.hass, self.routes, body)
             if self.routes.active is not runtime:
                 raise web.HTTPNotFound
             return self.json(data, status_code=code, headers={"Cache-Control": "no-store"})
+
+
+class AppsView(HomeAssistantView):
+    url = "/api/tv_time_watch/apps"
+    name = "api:tv_time_watch:apps"
+    requires_auth = True
+
+    def __init__(self, hass, routes):
+        self.hass, self.routes = hass, routes
+
+    async def get(self, request):
+        if not request[KEY_HASS_USER].is_admin:
+            raise web.HTTPForbidden
+        if request.query_string or request.can_read_body:
+            raise web.HTTPBadRequest
+        if (runtime := self.routes.active) is None:
+            raise web.HTTPNotFound
+        state = runtime.data or {}
+        if not state.get("ready") or state.get("capabilities", {}).get("appCatalog") != 1:
+            raise web.HTTPConflict
+        # The catalog is optional, never hold the command queue while scanning.
+        if runtime.scan is None or runtime.scan.done():
+            runtime.scan = self.hass.async_add_executor_job(runtime.client.apps)
+        try:
+            code, data = await asyncio.shield(runtime.scan)
+        except (OSError, HTTPException, ValueError, RecursionError):
+            code, data = 503, {"error": "unavailable"}
+        if self.routes.active is not runtime or not request[KEY_HASS_USER].is_admin:
+            raise web.HTTPNotFound
+        if code == 200 and (not runtime.data or not runtime.data.get("ready") or
+                            data["instance"] != state["instance"] or data["instance"] != runtime.data["instance"]):
+            raise web.HTTPConflict
+        return self.json(data, status_code=code, headers={"Cache-Control": "no-store"})
+
+
+class WallpaperView(HomeAssistantView):
+    url = "/api/tv_time_watch/wallpaper"
+    name = "api:tv_time_watch:wallpaper"
+    requires_auth = True
+
+    def __init__(self, hass, routes):
+        self.hass, self.routes = hass, routes
+
+    async def post(self, request):
+        if not request[KEY_HASS_USER].is_admin:
+            raise web.HTTPForbidden
+        if (runtime := self.routes.active) is None:
+            raise web.HTTPNotFound
+        if runtime.uploading:
+            raise web.HTTPTooManyRequests
+        size = request.content_length
+        remove = request.headers.get("X-TV-Action") == "remove"
+        if (request.query_string or request.headers.get("Content-Encoding") or request.content_type != "application/octet-stream"
+                or size is None or size > MAX_BYTES or (size == 0) != remove
+                or request.headers.get("X-TV-Action") not in ("remove", "upload")):
+            raise web.HTTPBadRequest
+        state = runtime.data or {}
+        if not state.get("version") or state.get("protocol") != 3 or any(
+            request.headers.get("X-TV-" + key) != str(state[key]) for key in ("protocol", "instance", "version")
+        ):
+            raise web.HTTPConflict
+        runtime.uploading = True
+        try:
+            async with asyncio.timeout(20):
+                raw = b"" if remove else await request.content.readexactly(size)
+            if not remove and not await self.hass.async_add_executor_job(validate_image, raw):
+                raise web.HTTPBadRequest
+            async with runtime.lock:
+                if self.routes.active is not runtime or not request[KEY_HASS_USER].is_admin:
+                    raise web.HTTPNotFound
+                code, data = await runtime.exchange(self.hass, self.routes, state, raw)
+                if self.routes.active is not runtime:
+                    raise web.HTTPNotFound
+                return self.json(data, status_code=code, headers={"Cache-Control": "no-store"})
+        except (TimeoutError, asyncio.IncompleteReadError):
+            raise web.HTTPBadRequest from None
+        finally:
+            runtime.uploading = False
+
+
+def _register_services(hass, routes):
+    async def service(call):
+        # Only explicit admin contexts. An anonymous event or automation must
+        # not gain the authority of the administrator who installed the entry.
+        user_id = call.context.user_id
+        user = await hass.auth.async_get_user(user_id) if user_id else None
+        if user is None or not user.is_active or not user.is_admin:
+            raise Unauthorized
+        runtime = routes.active
+        if runtime is None:
+            raise HomeAssistantError("TV Time Watch is offline")
+        async with runtime.lock:
+            if routes.active is not runtime:
+                raise HomeAssistantError("TV Time Watch was reloaded")
+            code, state = await runtime.exchange(hass, routes)
+            if code != 200 or routes.active is not runtime:
+                raise HomeAssistantError("Cannot read the TV")
+            if state.get("protocol") != 3 or not state.get("version"):
+                raise HomeAssistantError("Check monitor 1.3.0 and recovery status")
+            command = {key: state[key] for key in ("protocol", "instance", "version")}
+            command["op"] = call.service
+            if call.service == "grant":
+                command["value"] = call.data["minutes"] * 60
+            elif call.service == "parent_free":
+                command["value"] = call.data["minutes"]
+            code, _ = await runtime.exchange(hass, routes, command)
+            if code != 200 or routes.active is not runtime:
+                raise HomeAssistantError("Command unconfirmed. Read TV status before retrying")
+
+    def minutes(v):
+        if type(v) is not int or not 1 <= v <= 1440:
+            raise vol.Invalid("Expected whole minutes")
+        return v
+
+    for op in ("lock", "unlock", "grant", "new_session", "parent_free", "reset_day"):
+        schema = {}
+        if op == "grant":
+            schema = {vol.Required("minutes"): minutes}
+        elif op == "parent_free":
+            schema = {vol.Optional("minutes", default=120): vol.Any(
+                vol.All(minutes, vol.In((30, 60, 120, 180))),
+                vol.All(vol.In(("30", "60", "120", "180")), vol.Coerce(int)),
+            )}
+        hass.services.async_register(DOMAIN, op, service, schema=vol.Schema(schema))
 
 
 @callback
@@ -151,7 +313,10 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     if DOMAIN not in hass.data:
         routes = Routes()
         hass.http.register_view(TVTimeWatchView(hass, routes))
+        hass.http.register_view(AppsView(hass, routes))
+        hass.http.register_view(WallpaperView(hass, routes))
         hass.http.register_view(ModuleView(routes))
+        _register_services(hass, routes)
         hass.data[DOMAIN] = routes
     if DOMAIN in config:
         _LOGGER.warning("TV Time Watch: legacy YAML detected. The config entry takes precedence. "
@@ -183,6 +348,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry[Runtime]) ->
     _register_device(hass, entry)
     _panel(hass, entry, runtime)
     entry.runtime_data = routes.active = runtime
+    runtime.publish(hass, routes, client.latest)
+    try:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except BaseException:
+        routes.active = None
+        runtime.timer.cancel()
+        frontend.async_remove_panel(hass, PANEL)
+        raise
     entry.async_on_unload(entry.add_update_listener(_options_changed))
     return True
 
@@ -193,6 +366,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry[Runtime]) -
     if routes.active is not runtime:
         return False
     routes.active = None
+    runtime.timer.cancel()
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        routes.active = runtime
+        runtime.publish(hass, routes, runtime.data)
+        return False
     if hass.data.get(frontend.DATA_PANELS, {}).get(PANEL) is runtime.panel:
         frontend.async_remove_panel(hass, PANEL)
     # Each HTTPS connection closes in finally. Drain any in-flight operation
