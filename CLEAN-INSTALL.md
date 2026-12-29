@@ -1,6 +1,6 @@
 # TV Time Watch 1.3.0 · Hướng dẫn cài mới thủ công
 
-Hướng dẫn này dành cho [bộ cài đầy đủ 1.3.0](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.0). Sau khi cài, [nâng riêng tích hợp HA lên 1.3.1](UPDATE-INSTRUCTIONS.md). Nếu đã dùng bộ 1.3.0, chỉ cần làm theo hướng dẫn nâng tích hợp.
+Hướng dẫn này dành cho [bộ cài đầy đủ 1.3.0](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.0). Sau khi cài, [nâng riêng tích hợp HA lên 1.3.2](UPDATE-INSTRUCTIONS.md). Nếu đã dùng bộ 1.3.0, chỉ cần làm theo hướng dẫn nâng tích hợp, không cài mới hoặc thay dữ liệu.
 
 **Dành cho cài lần đầu hoặc thay bộ YGuard khác ID.** Nếu TV đã dùng `com.local.tvtimewatch` 1.2.0 chính thức, xem [nâng tại chỗ và thêm HA lần đầu](UPDATE-INSTRUCTIONS.md). Kiểm tra ID cũ ở bước 2. Không chạy hai monitor. Không nhập PIN, chứng chỉ, thời gian hay cấu hình từ bộ thử nghiệm khác định danh.
 

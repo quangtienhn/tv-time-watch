@@ -151,7 +151,12 @@ async def exercise(bridge, requests):
         require(routes.active is runtime and old_timer.cancelled() and runtime.timer.when() == runtime.updated + 30
                 and (await get())["poll_interval"] == 30, "options replace the deadline in place")
         await bridge.send("timeout")
+        started, before = hass.loop.time(), len(requests)
         await due()
+        elapsed = hass.loop.time() - started
+        require(4.5 <= elapsed < 8 and len(requests) == before + 1 and not runtime.lock.locked()
+                and runtime.timer.when() == runtime.updated + 30,
+                "five-second socket timeout releases coordinator and keeps one next deadline")
         require(runtime.data is None and sensor("tracking").state == "unavailable" and
                 (await get(status=503))["error"] == "offline", "real TLS timeout invalidates data and schedules retry")
         await bridge.send("offline")
@@ -160,28 +165,78 @@ async def exercise(bridge, requests):
         await bridge.send("online")
         await due()
         require(runtime.data == fresh and sensor("foreground").state == fresh["foreground"], "automatic recovery")
+        await bridge.send("stall")
+        started, before = hass.loop.time(), len(requests)
+        await due()
+        require(4.5 <= hass.loop.time() - started < 8 and len(requests) == before + 1
+                and runtime.data is None and not runtime.lock.locked()
+                and all(hass.states.get(e.entity_id).state == "unavailable" for e in entities),
+                "completed mTLS with a stalled HTTP response times out without retaining live entities")
+        await bridge.send("online")
+        await due()
+        require(runtime.data == fresh and sensor("remaining_seconds").state != "unavailable",
+                "next GET succeeds after a stalled HTTP request without replaying a command")
         assert not await bridge.send("screenSaver")
         await due()
         idle = await get()
         require(not idle["ready"] and idle["degraded"] and idle["foreground"] is None and not idle["tracking"] and
-                all(hass.states.get(e.entity_id).state == "unavailable" for e in entities),
-                "screen saver via mTLS: HTTP 200 with unready monitor is not live")
+                float(sensor("remaining_seconds").state) == idle["remaining_seconds"] and
+                float(sensor("session_remaining_seconds").state) == idle["session_remaining_seconds"] and
+                float(sensor("used_seconds_today").state) == idle["used_seconds_today"] and
+                sensor("locked").state == sensor("tracking").state == sensor("parent_free").state == "off" and
+                sensor("lock_reason").state == "none" and
+                sensor("foreground").state == "unavailable",
+                "screen saver via mTLS: confirmed policy survives unknown foreground")
+        before = len(requests)
+        reread = await get(False)
+        async with http.get(URL + "/apps", headers=admin) as response:
+            require(response.status == 409 and len(requests) == before + 1 and reread["remaining_seconds"] == idle["remaining_seconds"],
+                    "idle refresh reads policy; unready discovery is rejected without a catalog request")
         assert await bridge.send("wake")
         await due()
         require(runtime.data["ready"] and not runtime.data["degraded"] and
                 sensor("foreground").state == fresh["foreground"], "automatic polling restores the app after wake")
         require(runtime.data["used_seconds_today"] == initial["used_seconds_today"] and
                 runtime.data["version"] == initial["version"] and sensor("tracking").state == "off", "retry preserves usage")
+        previous = runtime.data.copy()
+        await bridge.send("restart")
+        await due()
+        require(runtime.data["instance"] != previous["instance"] and runtime.data["version"] == previous["version"]
+                and runtime.data["used_seconds_today"] == previous["used_seconds_today"]
+                and sensor("remaining_seconds").state != "unavailable",
+                "fixture monitor restart reloads the same ledger and reconnects through real mTLS")
+        assert await bridge.send("unknown")
+        await due()
+        require(runtime.data["foreground"] is None and runtime.data["ready"]
+                and sensor("foreground").state == "unavailable" and sensor("remaining_seconds").state != "unavailable",
+                "healthy monitor with unknown app retains policy entities")
+        async with http.get(URL + "/apps", headers=admin) as response:
+            require(response.status == 200 and (await response.json())["instance"] == runtime.data["instance"],
+                    "ready catalog remains usable when the current app is unknown")
         old_timer = runtime.timer
         assert await ce.async_reload(entry.entry_id)
         require(old_timer.cancelled() and not runtime.listeners and routes.active is not runtime and
                 routes.active.interval == 30 and not entry.options[CONF_SIDEBAR], "reload releases old timer and listeners")
+        require(routes.active.data["foreground"] is None and sensor("remaining_seconds").state != "unavailable",
+                "HA reload with unknown foreground reads a fresh policy snapshot")
         before = len(requests)
         await runtime.poll(hass, routes, old_timer)
         timer = routes.active.timer
         assert await ce.async_unload(entry.entry_id)
         require(len(requests) == before and timer.cancelled() and routes.active is None, "no reads after unload")
-        require(set(requests) == {("GET", "/status")}, "only read-only mTLS status requests")
+        require(set(requests) == {("GET", "/status"), ("GET", "/apps")}, "only read-only mTLS status and catalog requests")
+
+    before = len(requests)
+    async with core(folder) as hass:
+        await integration.async_setup(hass, {})
+        entry, = hass.config_entries.async_entries(DOMAIN)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        runtime = hass.data[DOMAIN].active
+        require(len(requests) == before + 1 and runtime.data["foreground"] is None
+                and runtime.interval == 30 and runtime.timer.when() == runtime.updated + 30
+                and sensor("remaining_seconds").state != "unavailable" and sensor("foreground").state == "unavailable",
+                "new HA Core instance reconnects with unknown foreground and one polling deadline")
+        assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def main():
@@ -192,7 +247,7 @@ async def main():
     class LocalConnection(HTTPSConnection):
         def request(self, method, url, *args, **kwargs):
             requests.append((method, url))
-            assert (method, url) == ("GET", "/status")
+            assert method == "GET" and url in ("/status", "/apps")
             return super().request(method, url, *args, **kwargs)
 
     def loopback(client):

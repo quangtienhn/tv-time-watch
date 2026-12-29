@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 20
     env:
       PYTHONDONTWRITEBYTECODE: '1'
-      RELEASE_VERSION: '1.3.1'
+      RELEASE_VERSION: '1.3.2'
     steps:
       - uses: actions/checkout@v6
         with:
@@ -44,11 +44,11 @@ jobs:
           python -B webos/test/ha_runtime.py
           python -B webos/test/polling.py
           python -B webos/test/ha_pairing.py
-      - name: Verify release and isolated installation
+      - name: Verify Home Assistant release without rebuilding webOS packages
         run: |
           python -B tools/release.py
           python -B tools/release.py --verify
-          python -B tests/package.py
+          python -B tests/package.py --ha-only
           (cd "dist/$RELEASE_VERSION/$(git rev-parse HEAD)" && sha256sum -c SHA256SUMS)
       - name: Retain verified Home Assistant package
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch')

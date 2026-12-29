@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from io import BytesIO
 from pathlib import Path, PurePosixPath
+from unittest.mock import patch
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,10 +65,11 @@ class Packages(unittest.TestCase):
             if disk != cls.assets:
                 raise AssertionError('Rebuild in a clean checkout before verifying')
             cls.assets = disk
-        cls.ipk, files = r.webos_reference()
-        cls.tar = archive(files)
-        cls.monitor = unpack(cls.tar)
-        cls.control, cls.palm = members(cls.ipk)
+        if '--ha-only' not in sys.argv:
+            cls.ipk, files = r.webos_reference()
+            cls.tar = archive(files)
+            cls.monitor = unpack(cls.tar)
+            cls.control, cls.palm = members(cls.ipk)
         with ZipFile(BytesIO(cls.assets[r.HA])) as z:
             assert z.testzip() is None and len(z.namelist()) == len(set(z.namelist()))
             assert all(stat.S_ISREG(i.external_attr >> 16) for i in z.infolist())
@@ -81,19 +83,31 @@ class Packages(unittest.TestCase):
 
     def test_distribution(self):
         self.assertEqual(self.assets, r.build(self.commit))
-        self.assertEqual(set(self.assets), {'tv-time-watch-1.3.1.zip', 'release-manifest.json', 'SHA256SUMS'})
+        self.assertEqual(set(self.assets), {'tv-time-watch-1.3.2.zip', 'release-manifest.json', 'SHA256SUMS'})
         self.assertEqual(self.assets['SHA256SUMS'], sums({k:v for k,v in self.assets.items() if k!='SHA256SUMS'}))
         self.assertEqual(self.meta['commit'], self.commit)
-        self.assertEqual(self.meta['tag'], 'v1.3.1')
-        self.assertEqual(self.meta['version'], '1.3.1')
-        self.assertEqual(self.meta['homeAssistant']['version'], '1.3.1')
+        self.assertEqual(self.meta['tag'], 'v1.3.2')
+        self.assertEqual(self.meta['version'], '1.3.2')
+        self.assertEqual(self.meta['homeAssistant']['version'], '1.3.2')
         self.assertFalse(self.meta['cleanInstallRequired'])
-        self.assertEqual((self.meta['upgradeFrom'], self.meta['stateSchema'], self.meta['protocol']), ('1.3.0',2,3))
-        self.assertEqual(self.meta['rollback'], r.REPO+'/releases/tag/v1.3.0')
+        self.assertEqual((self.meta['upgradeFrom'], self.meta['stateSchema'], self.meta['protocol']), ('1.3.1',2,3))
+        self.assertEqual(self.meta['rollback'], r.REPO+'/releases/tag/v1.3.1')
         self.assertEqual(set(self.meta['assets']), self.assets.keys()-{'release-manifest.json','SHA256SUMS'})
         for name, info in self.meta['assets'].items():
             self.assertEqual(info, {'bytes':len(self.assets[name]), 'sha256':sha(self.assets[name]),
-                                    'url':r.DOWNLOAD+name, 'version':'1.3.1'})
+                                    'url':r.DOWNLOAD+name, 'version':'1.3.2'})
+
+    def test_ha_only_build(self):
+        with patch.object(r, 'webos_reference', side_effect=AssertionError('must not rebuild TV packages')):
+            self.assertEqual(self.assets, r.build(self.commit))
+        tv = self.meta['webOS']
+        self.assertEqual(tv['version'], '1.3.0')
+        self.assertIs(tv['updateRequired'], False)
+        self.assertEqual({key:tv[key] for key in r.TV_HASHES}, {
+            'startupSha256':'487d41f3261fbfb0c26aac25e820877e0577c85767c4a725d19a5206312e00cb',
+            'inventorySha256':'1149ceb4d20ddf5b35109e667bff04795bb479a897536e2201436ee9e665ac94',
+            'uiInventorySha256':'007fc2d4ef2691802fce41ba4e09af596f4c0034f7ee4643473b1bd27d66d3d3',
+        })
 
     def test_unchanged_webos(self):
         # The published v1.3.0 IPK and monitor are compatibility references only.
@@ -110,7 +124,7 @@ class Packages(unittest.TestCase):
         for name, data in self.runtime.items():
             self.assertEqual(data, (ROOT/name).read_bytes())
         m = json.loads(self.runtime[r.PREFIX+'manifest.json'])
-        self.assertEqual([m['domain'],m['version'],m['name']], ['tv_time_watch','1.3.1','TV Time Watch'])
+        self.assertEqual([m['domain'],m['version'],m['name']], ['tv_time_watch','1.3.2','TV Time Watch'])
         self.assertEqual(m['codeowners'], ['@quangtienhn'])
         self.assertEqual(m['dependencies'], ['frontend','http','panel_custom','brands'])
         self.assertTrue(m['config_flow'] and m['single_config_entry'] and not m['requirements'])
@@ -183,10 +197,26 @@ class Packages(unittest.TestCase):
     def test_runtime_hygiene(self):
         # Old identifiers are permitted only in the removal guide and the read-only exclusion checks.
         forbidden = re.compile(rb'(?i)yguard|youtube[-_]?guard|yt-screen-guard|\b1782[123]\b|-----BEGIN [A-Z ]+-----|github_pat_|gh[pousr]_[a-z0-9_]{20,}|[\'"]\d{6}[\'"]')
-        for group in (self.runtime,self.monitor,self.control,self.palm):
+        groups = (self.runtime,) if '--ha-only' in sys.argv else (self.runtime,self.monitor,self.control,self.palm)
+        for group in groups:
             for name, raw in group.items():
                 self.assertFalse(forbidden.search(name.encode()+b'\n'+raw), name)
                 self.assertFalse(name.endswith(('.key','.pem','.pyc','.log','.bak')) or 'data' in PurePosixPath(name).parts)
+
+    def test_ha_import(self):
+        tmp = ROOT/'.test-data'
+        tmp.mkdir(mode=0o700,exist_ok=True)
+        lab = Path(tempfile.mkdtemp(dir=tmp,prefix='ha-package-'))
+        for name, content in self.runtime.items():
+            path = lab/name
+            self.assertTrue(path.resolve().is_relative_to(lab))
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_bytes(content)
+        probe = ('from custom_components.tv_time_watch import config_flow, const, client; '
+                 'assert (const.DOMAIN, const.PANEL, const.VERSION)==("tv_time_watch","tv-time-watch","1.3.2"); '
+                 'assert const.PORT == 17832 and const.PAIR_PORT == 17833')
+        env = {**os.environ,'PYTHONPATH':os.pathsep.join([str(lab),os.environ.get('PYTHONPATH','')])}
+        subprocess.run([sys.executable,'-B','-c',probe],cwd=lab,check=True,env=env,timeout=90)
 
     def test_clean_install(self):
         tmp = ROOT/'.test-data'
@@ -199,7 +229,7 @@ class Packages(unittest.TestCase):
                 path.parent.mkdir(parents=True,exist_ok=True)
                 path.write_bytes(content)
         probe = ('from custom_components.tv_time_watch import config_flow, const, client; '
-                  'assert (const.DOMAIN, const.PANEL, const.VERSION)==("tv_time_watch","tv-time-watch","1.3.1"); '
+                   'assert (const.DOMAIN, const.PANEL, const.VERSION)==("tv_time_watch","tv-time-watch","1.3.2"); '
                  'assert const.PORT == 17832 and const.PAIR_PORT == 17833')
         env = {**os.environ,'PYTHONPATH':os.pathsep.join([str(lab/'config'),os.environ.get('PYTHONPATH','')])}
         subprocess.run([sys.executable,'-B','-c',probe],cwd=lab/'config',check=True,env=env,timeout=90)
@@ -222,6 +252,8 @@ class Packages(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    if not __debug__ or sys.argv[1:] not in ([],['--check']):
-        raise SystemExit('usage: python -B tests/package.py [--check]')
-    unittest.main(argv=sys.argv[:1],verbosity=2)
+    if not __debug__ or len(set(sys.argv[1:])) != len(sys.argv[1:]) or set(sys.argv[1:]) - {'--check', '--ha-only'}:
+        raise SystemExit('usage: python -B tests/package.py [--check] [--ha-only]')
+    selected = ['Packages.'+name for name in ('test_distribution', 'test_ha_only_build', 'test_ha_metadata',
+                'test_panel', 'test_runtime_hygiene', 'test_ha_import', 'test_documentation')] if '--ha-only' in sys.argv else None
+    unittest.main(argv=sys.argv[:1],defaultTest=selected,verbosity=2)

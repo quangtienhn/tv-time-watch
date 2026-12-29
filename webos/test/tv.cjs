@@ -9,7 +9,7 @@ const {at, disk, HOME, YT, assert} = require("./helpers.cjs");
 async function simulation(settings, options = {}) {
   const {db, dir} = options.storage || disk(settings, options.pin);
   const timers = new Set(), children = new Set(), readers = {}, logs = [], exits = [], calls = [], actions = [];
-  let ms = 0, pid = 0, suspended = 0, owner = true, peak = 0;
+  let ms = options.ms || 0, pid = 0, suspended = 0, owner = true, peak = 0;
   const tv = {front: HOME, resident: false, apps:[], active: true, ...options.tv};
   const clock = () => ({...at(ms), up: at(ms).up + suspended, ...options.clock});
   function later(fn, wait) { const handle = {fn, at: ms + wait}; timers.add(handle); return handle; }
@@ -91,7 +91,7 @@ async function simulation(settings, options = {}) {
     assert(!JSON.stringify(logs).includes("other.package"));
   }
   await flush();
-  return {monitor, handle, tv, dir, db, logs, calls, actions, readers, advance, event, front, running, residents, open, finish,
+  return {monitor, handle, tv, dir, db, logs, calls, actions, readers, clock, advance, event, front, running, residents, open, finish,
     change, stop, status: monitor.status, suspend: () => { suspended += 3600000; }, loseParent: () => { owner = false; }};
 }
 module.exports = {simulation};
