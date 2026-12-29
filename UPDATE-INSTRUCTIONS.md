@@ -1,14 +1,14 @@
 # Nâng TV Time Watch và quay lui
 
-## Home Assistant 1.3.0 → 1.3.1
+## Home Assistant 1.3.0 hoặc 1.3.1 → 1.3.2
 
 **Chỉ nâng tích hợp HA.** Giữ nguyên App, Monitor và hook 1.3.0 trên TV. Không cần ghép lại hay chuyển đổi dữ liệu.
 
-1. Nếu dùng HACS, chọn cập nhật lên 1.3.1 khi có thông báo. Nếu cài thủ công, tải `tv-time-watch-1.3.1.zip` và `SHA256SUMS` từ [v1.3.1](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.1), đối chiếu SHA-256 của ZIP rồi thay riêng thư mục `/config/custom_components/tv_time_watch/` bằng thư mục cùng tên đã giải nén.
+1. Nếu dùng HACS, chọn cập nhật lên 1.3.2 khi có thông báo. Nếu cài thủ công, tải `tv-time-watch-1.3.2.zip` và `SHA256SUMS` từ [v1.3.2](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.2), đối chiếu SHA-256 của ZIP rồi thay riêng thư mục `/config/custom_components/tv_time_watch/` bằng thư mục cùng tên đã giải nén.
 2. Giữ nguyên `/config/tv_time_watch/`, `.storage` và mục tích hợp hiện tại. Kiểm tra cấu hình, khởi động lại Core rồi tải lại trang `/tv-time-watch`.
-3. Xác nhận phiên bản tích hợp là 1.3.1. Mở **Configure** để xem chu kỳ đọc TV (mặc định 20 giây). Chọn **Đọc lại từ TV** để kiểm tra kết nối.
+3. Xác nhận phiên bản tích hợp là 1.3.2. Mở **Configure** để xem chu kỳ đọc TV (mặc định 20 giây). Chọn **Đọc lại từ TV** để kiểm tra kết nối. Khi app chưa xác định nhưng policy hợp lệ, hạn mức vẫn hiển thị; Screen Saver không làm số vừa đọc biến mất. Không nội suy nếu webOS chưa sẵn sàng hoặc đồng hồ chưa tin cậy.
 
-Để quay lui, chọn bản 1.3.0 trong HACS hoặc dùng ZIP HA và checksum của [v1.3.0](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.0), thay đúng thư mục mã và khởi động lại Core. Các bước nâng cấp TV bên dưới chỉ áp dụng cho bộ cũ.
+Để quay lui, chọn bản 1.3.1 trong HACS hoặc dùng ZIP HA và checksum của [v1.3.1](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.1), thay đúng thư mục mã và khởi động lại Core. Không thay dữ liệu hoặc ghép lại; bản 1.3.1 có thể tái hiện lỗi idle cũ. Các bước nâng cấp TV bên dưới chỉ áp dụng cho bộ cũ, **không áp dụng khi cập nhật HA 1.3.2**.
 
 ## Nâng bộ 1.2.0 → 1.3.0 và quay lui
 

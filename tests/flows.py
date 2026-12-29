@@ -302,7 +302,7 @@ async def run():
                     return hass.data[frontend.DATA_PANELS][PANEL].to_response()
                 check(panel()["title"]=="TV Time Watch" and panel()["require_admin"] and panel()["show_in_sidebar"],"admin sidebar registration")
                 check(panels(hass,True)[PANEL]["icon"]=="mdi:television" and
-                          panel()["config"]["_panel_custom"]["module_url"].endswith("?v=1.3.1"),"sidebar icon and module via get_panels")
+                          panel()["config"]["_panel_custom"]["module_url"].endswith("?v=1.3.2"),"sidebar icon and module via get_panels")
                 check(PANEL in panels(hass, True) and PANEL not in panels(hass, False), "frontend filters non-admin panel list")
                 options_url = base + "options/flow"
                 denied = await http.post(options_url, headers=user, json={"handler":entry.entry_id})

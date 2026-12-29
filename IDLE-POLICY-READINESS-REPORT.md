@@ -1,5 +1,7 @@
 # TV Time Watch 1.3.1 · Sửa HA mất policy khi TV idle
 
+> Bản ghi lịch sử ở commit review `40f49db`, giữ nguyên số đo và tên gói 1.3.1 tại thời điểm thử. Bản phát hành tiếp theo dùng **1.3.2**; xem [ghi chú phát hành hiện tại](RELEASE-NOTES.md) và [checklist build HA-only](RELEASE-CHECKLIST.md). Gói review dưới đây không phải artifact phát hành 1.3.2.
+
 **29/12/2026 · Bản sửa cục bộ để review, chưa phát hành hoặc triển khai.**
 Nhánh `fix/idle-policy-readiness`, nền `adcc091fbe797c6ee36a8e7651eb453047714aea`.
 Các đường dẫn và lệnh bên dưới tính từ gốc kho TV Time Watch này.

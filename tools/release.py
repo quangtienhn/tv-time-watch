@@ -14,7 +14,7 @@ from archives import APP, SRC, TV, as_json, check, ipk, read, sha, sums
 ROOT = Path(__file__).resolve().parents[1]
 DOMAIN = 'tv_time_watch'
 PREFIX = f'custom_components/{DOMAIN}/'
-VERSION = '1.3.1'
+VERSION = '1.3.2'
 TV_VERSION = '1.3.0'
 TAG = 'v' + VERSION
 REPO = 'https://github.com/quangtienhn/tv-time-watch'
@@ -22,6 +22,13 @@ DOWNLOAD = f'{REPO}/releases/download/{TAG}/'
 HA = f'tv-time-watch-{VERSION}.zip'
 TV_RELEASE = f'{REPO}/releases/tag/v{TV_VERSION}'
 HOOK = '70-tv-time-watch'
+# Published v1.3.0 compatibility hashes, also retained in the v1.3.1 manifest.
+# HA-only releases must not rebuild or output the TV application or monitor.
+TV_HASHES = {
+    'startupSha256': '487d41f3261fbfb0c26aac25e820877e0577c85767c4a725d19a5206312e00cb',
+    'inventorySha256': '1149ceb4d20ddf5b35109e667bff04795bb479a897536e2201436ee9e665ac94',
+    'uiInventorySha256': '007fc2d4ef2691802fce41ba4e09af596f4c0034f7ee4643473b1bd27d66d3d3',
+}
 RUNTIME = ('__init__.py', 'client.py', 'config_flow.py', 'const.py', 'manifest.json', 'pairing.py', 'panel.js',
            'sensor.py', 'binary_sensor.py', 'entity.py', 'services.yaml', 'wallpaper.py',
            'brand/dark_icon.png', 'brand/dark_icon@2x.png',
@@ -103,20 +110,18 @@ def webos_reference():
 
 def build(commit):
     """Ship only the HA integration and its verification files for this patch."""
-    _, files = webos_reference()
     assets = {HA: ha_zip()}
     manifest = {
         'name': 'TV Time Watch', 'version': VERSION, 'tag': TAG, 'commit': commit,
         'repository': REPO, 'source': f'{REPO}/tree/{commit}', 'release': f'{REPO}/releases/tag/{TAG}',
-        'cleanInstallRequired': False, 'upgradeFrom': '1.3.0', 'rollback': REPO+'/releases/tag/v1.3.0',
+        'cleanInstallRequired': False, 'upgradeFrom': '1.3.1', 'rollback': REPO+'/releases/tag/v1.3.1',
         'upgradeGuide': f'{REPO}/blob/{commit}/UPDATE-INSTRUCTIONS.md', 'stateSchema': 2, 'protocol': 3,
         'realDeviceAcceptance': 'pending',
         'homeAssistant': {'version': VERSION, 'domain': DOMAIN, 'panel': '/tv-time-watch', 'minimumCore': '2026.10.0'},
         'webOS': {'version': TV_VERSION, 'updateRequired': False, 'release': TV_RELEASE,
                   'appId': APP, 'architecture': 'all', 'firmware': '10.3.2-33', 'node': '16.20.2',
                   'monitor': '/var/lib/webosbrew/tv-time-watch', 'startup': '/var/lib/webosbrew/init.d/'+HOOK,
-                  'startupSha256': sha(files[HOOK+'.example']), 'inventorySha256': sha(files['SHA256SUMS']),
-                  'uiInventorySha256': sha(files['UI.SHA256SUMS'])},
+                  **TV_HASHES},
         'ports': {'loopback': 17831, 'mutualTLS': 17832, 'temporaryPairing': 17833},
         'assets': {name: {'version': VERSION, 'bytes': len(raw), 'sha256': sha(raw), 'url': DOWNLOAD+name}
                    for name, raw in assets.items()},

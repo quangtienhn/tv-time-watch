@@ -1,4 +1,4 @@
-# TV Time Watch 1.3.1
+# TV Time Watch 1.3.2
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="custom_components/tv_time_watch/brand/dark_logo.png">
@@ -7,13 +7,13 @@
 
 Phụ huynh chọn ứng dụng trên TV LG, đặt thời gian cho mỗi phiên và cho cả ngày. TV tự đếm và áp dụng giới hạn khi Home Assistant (HA) mất kết nối. Bảng quản trị HA hiển thị ứng dụng đang mở, cho phép khóa, mở khóa và cấp thêm phút.
 
-**Bản 1.3.1 chỉ cập nhật Home Assistant.** TV đang chạy App và Monitor 1.3.0 giữ nguyên bộ cài, PIN và ghép nối. Xem [hướng dẫn nâng tại chỗ](UPDATE-INSTRUCTIONS.md). Cài lần đầu hoặc chuyển từ `youtube_guard`? Xem [cài mới](CLEAN-INSTALL.md) và kiểm tra [định danh](IDENTIFIERS.md).
+**Bản 1.3.2 chỉ cập nhật Home Assistant**, sửa mất trạng thái chính sách khi TV chưa xác định ứng dụng hiện tại, kể cả Screen Saver. TV đang chạy App và Monitor 1.3.0 giữ nguyên bộ cài, PIN và ghép nối. Xem [hướng dẫn nâng tại chỗ](UPDATE-INSTRUCTIONS.md). Cài lần đầu hoặc chuyển từ `youtube_guard`? Xem [cài mới](CLEAN-INSTALL.md) và kiểm tra [định danh](IDENTIFIERS.md).
 
-[Tích hợp HA 1.3.1](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.1) · [Bộ TV 1.3.0](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.0) · [Xử lý sự cố](TROUBLESHOOTING.md) · [Kiểm thử CI](https://github.com/quangtienhn/tv-time-watch/actions/workflows/check.yml). Đối chiếu `SHA256SUMS` của từng phiên bản trước khi cài.
+[Tích hợp HA 1.3.2](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.2) · [Bộ TV 1.3.0](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.0) · [Xử lý sự cố](TROUBLESHOOTING.md) · [Kiểm thử CI](https://github.com/quangtienhn/tv-time-watch/actions/workflows/check.yml). Đối chiếu `SHA256SUMS` của từng phiên bản trước khi cài.
 
 | Thành phần | Tệp tải | Vai trò |
 |---|---|---|
-| Home Assistant | [tv-time-watch-1.3.1.zip](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.3.1/tv-time-watch-1.3.1.zip) | Giải nén dưới `/config`, tạo `custom_components/tv_time_watch/` |
+| Home Assistant | [tv-time-watch-1.3.2.zip](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.3.2/tv-time-watch-1.3.2.zip) | Giải nén dưới `/config`, tạo `custom_components/tv_time_watch/` |
 | LG webOS | `com.local.tvtimewatch_1.3.0_all.ipk` | Màn hình PIN và quản trị tại TV |
 | Monitor | `tv-time-watch-monitor-1.3.0.tar.gz` | Theo dõi ứng dụng, lưu hạn mức, giao tiếp mTLS và mẫu khởi động |
 
@@ -37,6 +37,8 @@ Phụ huynh chọn ứng dụng trên TV LG, đặt thời gian cho mỗi phiên
 ## Home Assistant
 
 Năm sensor: thời gian còn lại trong phiên và ngày, đã dùng hôm nay (giây), ID ứng dụng hiện tại và lý do khóa. Hạn mức vô hạn trả `unknown` cho thời gian còn lại. Ba binary sensor: khóa, xem tự do, đang tính giờ. Khi không đọc được monitor, các entity thành `unavailable`. Bảng và entity dùng chung lịch đọc mỗi 20 giây, kể cả khi đóng bảng. Vào **Configure** để chọn chu kỳ 10–60 giây. ID hiện tại có thể được HA ghi lịch sử, xem [quyền riêng tư](SECURITY.md).
+
+Ứng dụng hiện tại chưa xác định không làm mất snapshot chính sách hợp lệ. Khi Screen Saver làm webOS chưa sẵn sàng, bảng giữ số vừa đọc và không tự trừ thời gian; chỉ nội suy khi Monitor xác nhận đang tính giờ và đồng hồ tin cậy. Dữ liệu mất kết nối hoặc quá hạn không được hiển thị như live. Xem [giới hạn xác minh](RELEASE-NOTES.md).
 
 Trong **Developer Tools → Actions**, dùng tài khoản quản trị và chọn `tv_time_watch.lock`, `unlock`, `new_session`, `reset_day`, `grant` (bắt buộc `minutes`: số nguyên 1–1440) hoặc `parent_free` (`minutes`: 30, 60, 120 mặc định, 180). Tất cả cùng tiền tố `tv_time_watch.`. Lệnh thiếu ngữ cảnh người quản trị, kể cả tự động hóa ẩn danh, sẽ bị từ chối. Không tự gửi lại lệnh chưa xác nhận.
 
