@@ -6,6 +6,13 @@ from homeassistant.helpers.entity import Entity
 
 from .const import DOMAIN
 
+ATTRIBUTES = {
+    "session_remaining_seconds": ("session_limit_seconds", "extra_seconds"),
+    "remaining_seconds": ("daily_quota_seconds", "extra_seconds"),
+    "tracking": ("enabled",),
+    "locked": ("manual_lock",),
+}
+
 
 class MonitorEntity(Entity):
     _attr_has_entity_name = True
@@ -20,7 +27,17 @@ class MonitorEntity(Entity):
 
     @property
     def available(self):
-        return self.key in (self.runtime.data or {})
+        data = self.runtime.data or {}
+        if self.key not in data or not data.get("ready") or data.get("degraded"):
+            return False
+        return not (self.key in ("foreground", "tracking") and "apps" in data and not data.get("foreground"))
+
+    @property
+    def extra_state_attributes(self):
+        if not self.available:
+            return None
+        fields = ATTRIBUTES.get(self.key, ())
+        return {k: self.runtime.data[k] for k in fields if k in self.runtime.data} or None
 
     async def async_added_to_hass(self):
         await super().async_added_to_hass()

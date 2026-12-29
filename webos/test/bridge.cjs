@@ -29,6 +29,12 @@ async function main() {
       } else if (op === "player") {
         a.residents(["org.example.player"]); a.front("org.example.player"); await a.advance(2000);
         answer = a.status().tracking;
+      } else if (op === "screenSaver" || op === "wake") {
+        // No remote or lifecycle event. Advance past the idle check or retry.
+        a.tv.active = op === "wake";
+        a.tv.inactiveState = "Screen Saver";
+        await a.advance(a.tv.active ? 65000 : 300000);
+        answer = a.status().ready;
       } else {
         await close();
         if (op !== "offline") {

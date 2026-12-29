@@ -17,7 +17,7 @@
     message:"Đã đến giờ nghỉ. Hãy nhờ bố mẹ nhập mã để tiếp tục.", background:"mountains", show_remaining:true
   };
   let s = {...initial}, reads = 0, writes = 0, failure = 0, late, checks = 0;
-  let scans=0;
+  let scans=0, sharedReads=0;
   const demo = {
     user: {id:"preview", is_admin:true}, themes:{darkMode:false},
     async callApi(method, name, command) {
@@ -29,7 +29,8 @@
           ...["youtube.leanback.v4","org.example.player","org.test.music","com.mbs.communityhome"].map((id,i)=>({id,title:["YouTube","Phim","Nhạc","Home"][i],selectable:true})),
           {id:"org.example.unknown",title:null,selectable:false}]};
       }
-      if (name !== "tv_time_watch") throw Error("Unexpected API");
+      if (method==="GET" && name==="tv_time_watch?poll=1") sharedReads++;
+      else if (name !== "tv_time_watch") throw Error("Unexpected API");
       if (method === "GET") reads++;
       if (method === "POST") writes++;
       if (failure) throw Object.assign(new Error(), {status_code:failure});
@@ -96,8 +97,12 @@
         (el.tagName === "INPUT" || el.scrollWidth <= el.clientWidth + 1));
       const separate = boxes.every((a,i) => a.height>=43.9 && boxes.slice(i+1).every(b =>
         a.bottom<=b.top+1 || a.top>=b.bottom-1 || a.right<=b.left+1 || a.left>=b.right-1));
-      const columns = Math.abs(bounds(field("settings")).top - bounds(field("controls")).top) < 1 ? 2 : 1;
-      check(inside && separate && panel.scrollWidth===panel.clientWidth && columns === (width>850 ? 2 : 1),
+      const groups = root.querySelectorAll(".controlGrid>.group");
+      const columns = Math.abs(bounds(groups[0]).top - bounds(groups[1]).top) < 1 ? 2 : 1;
+      const cards = [...root.querySelectorAll("main>section,main>footer")];
+      const order=cards.map(c=>c.getAttribute("aria-labelledby") || c.tagName).join() === "overview,controls,appsTitle,settings,FOOTER" &&
+        cards.every((c,i)=>!i || bounds(c).top>=bounds(cards[i-1]).bottom);
+      check(inside && separate && order && panel.scrollWidth===panel.clientWidth && columns === (width>850 ? 2 : 1),
         `${mode}: ${width}px, ${columns} cột, không tràn/chồng, điều khiển ≥44px`);
     }
   }
@@ -106,13 +111,17 @@
     field(id).dispatchEvent(new Event("input", {bubbles:true}));
   }
   async function test() {
+    const settle=()=>new Promise(resolve=>setTimeout(resolve,0));
+    panel.style.setProperty("--divider-color","rgba(120,120,120,.07)");
     panel.style.height = "2400px";
     panel.hass = {callApi:demo.callApi};
     check(!panel.interval && !panel.state && !reads && !panel.offsetHeight, "Chờ xác nhận quyền quản trị trước khi đọc");
     theme(false);
-    await Promise.resolve();
+    await settle();
     check(reads === 1 && !writes && field("session").textContent === "21:45" && field("daily").textContent === "41:45", "Hai đồng hồ và lần đọc đầu");
     check(root.querySelector("h1").textContent === "TV Time Watch", "Tên ứng dụng");
+    check(sharedReads===1 && panel.pollMs===20000 && root.querySelector("footer").textContent===
+      "By Quang Tien - https://github.com/quangtienhn/tv-time-watch", "Lịch đọc chung 20 giây và ghi công");
     check(field("foreground").textContent === s.foreground && field("tracking").textContent === "Không tính giờ" &&
       field("appList").children.length === 1 && !field("addCurrent").hidden, "Ứng dụng trên TV và danh sách đã lưu");
     const rows = field("appList").children;
@@ -244,15 +253,78 @@
     check(!field("results").textContent,"Phản hồi quét muộn không lộ sang tài khoản khác");
     check(!panel.interval && !panel.state && !field("message").value && !panel.offsetHeight && !rows.length &&
       !field("foreground").textContent && !field("detected").textContent, "Ngừng đọc và dọn bảng khi đổi sang tài khoản thường");
-    panel.hass = demo; await Promise.resolve();
+    panel.hass = demo; await settle();
     late = Promise.withResolvers();
     const pending = panel.load();
     panel.remove();
     late.resolve(saved); late = null;
     await pending;
     check(!panel.interval && !panel.state && !field("message").value, "Bỏ qua phản hồi đến sau khi rời bảng");
-    s = {...initial}; document.querySelector("#view").append(panel); await Promise.resolve();
+    s = {...initial}; document.querySelector("#view").append(panel); await settle();
     check(!panel.busy && !field("grant").disabled, "Gắn lại bảng đọc trạng thái mới");
+    const writesBefore=writes, interval=panel.interval;
+    s={...initial,foreground:"youtube.leanback.v4",tracking:true,extra_step_seconds:480,bonus_options:[5,15]};
+    await panel.load(true);
+    check(field("grantM").value==="8" && field("quick").children.length===2,"Mặc định 8 phút độc lập với các nút 5 và 15 phút");
+    const sample=panel.state;
+    panel.tick(panel.sampleAt+3500);
+    check(field("session").textContent==="21:42" && field("daily").textContent==="41:42" &&
+      sample.session_remaining_seconds===1305 && sample.used_seconds_today===1095,"Hai đồng hồ nội suy mà không sửa dữ liệu TV");
+    const count=reads;
+    s={...s,session_used_seconds:515,used_seconds_today:1115,poll_interval:30,sample_age_ms:3000};
+    await panel.tick(panel.nextRead+1);
+    check(reads===count+1 && panel.pollMs===30000 && field("session").textContent==="21:22" && interval===panel.interval,
+      "Đọc khi đến hạn, tính tuổi mẫu và đổi chu kỳ mà không thêm bộ hẹn giờ");
+    delete s.sample_age_ms;
+    s.ready=false;s.degraded=true;s.foreground=null;s.selectable=false;s.tracking=false;
+    await panel.tick(panel.nextRead+1);
+    check(field("status").textContent==="Cần kiểm tra" && !field("managed").textContent && field("session").textContent==="—" &&
+      field("foreground").textContent==="Chưa xác định" && field("grant").disabled,"TV chưa sẵn sàng: ẩn số cũ và không phân loại ứng dụng");
+    s.ready=true;s.degraded=false;await panel.load();
+    check(!field("managed").textContent && field("session").textContent==="—", "Ứng dụng chưa xác định dù monitor đã sẵn sàng");
+    s.foreground="youtube.leanback.v4";s.selectable=true;s.tracking=true;s.instance="c".repeat(24);
+    await panel.tick(panel.nextRead+1);
+    check(field("foreground").textContent==="YouTube" && field("session").textContent==="21:25" && !field("grant").disabled,
+      "Tự khôi phục sau khi monitor khởi động lại");
+    s.tracking=false;s.locked=true;s.lock_reason="manual";await panel.load();panel.tick(panel.sampleAt+8000);
+    check(field("session").textContent==="21:25" && field("detail").textContent.includes("khóa thủ công"),"Không đếm thêm khi khóa");
+    s.locked=false;s.lock_reason=null;s.parent_free=true;s.free_remaining_seconds=30;await panel.load();panel.tick(panel.sampleAt+5000);
+    check(field("session").textContent==="21:25" && field("freePill").textContent.includes("0:25"),"Xem tự do chỉ đếm thời gian còn lại của chế độ");
+    s.parent_free=false;s.tracking=true;s.session_used_seconds=1799;await panel.load();panel.tick(panel.sampleAt+4000);
+    check(field("session").textContent==="0:00" && field("daily").textContent==="41:24" && !panel.state.locked,"Dừng ở hạn mức đầu tiên, không tự áp dụng khóa");
+    failure=503;await panel.tick(panel.nextRead+1);failure=0;
+    check(panel.offline && field("tracking").textContent!=="Đang tính giờ" && field("daily").textContent==="—" && field("grant").disabled,
+      "Lỗi kết nối không giữ số cũ như dữ liệu đang chạy");
+    s.session_used_seconds=520;await panel.tick(panel.nextRead+1);
+    check(!panel.offline && field("session").textContent==="21:20", "Tự đọc lại khi có kết nối");
+    const pendingRead=Promise.withResolvers(),requests=[];
+    panel.hass={...demo,fetchWithAuth:(url,options)=>{requests.push([url,options]);return pendingRead.promise;}};
+    const reread=field("reload").onclick();
+    await panel.tick(panel.nextRead+1);
+    check(field("reload").disabled && field("sync").textContent.includes("Đang đọc") && requests.length===1 &&
+      requests[0][0]==="/api/tv_time_watch" && requests[0][1].cache==="no-store", "Đọc lại dùng một GET trực tiếp và báo đang đọc");
+    pendingRead.resolve({ok:true,json:()=>({...panel.state,session_remaining_seconds:900})});await reread;
+    check(field("session").textContent==="15:00" && !field("reload").disabled && field("sync").textContent.includes("Đã đọc"),"Nút đọc lại cập nhật số liệu và báo kết quả");
+    late=Promise.withResolvers();panel.hass=demo;
+    const slow=panel.tick(panel.nextRead+1);
+    panel.read.abort();await slow;
+    check(!panel.busy && panel.offline && field("session").textContent==="—", "Hết hạn đọc giải phóng lượt chờ");
+    const deferred=late;late=null;await panel.tick(panel.nextRead+1);deferred.resolve(sample);await settle();
+    check(writes===writesBefore && !panel.offline && panel.interval===interval && field("session").textContent==="21:20", "Bỏ phản hồi muộn, không lặp lệnh hay lịch đọc");
+    s.sample_age_ms=panel.pollMs;
+    await panel.tick(panel.nextRead+1);
+    panel.tick(panel.nextRead-1000);
+    check(panel.offline && panel.sampleAt===null && field("session").textContent==="—" && field("daily").textContent==="—" &&
+      field("grant").disabled,"Mẫu quá hạn dừng cả hai đồng hồ và khóa thao tác");
+    s.sample_age_ms=0; s.session_used_seconds=540;
+    await panel.tick(panel.nextRead+1);panel.tick(panel.sampleAt+3000);
+    check(!panel.offline && field("session").textContent==="20:57" && !field("grant").disabled,"Kết nối lại đếm từ mẫu mới của TV");
+    failure=503;await field("grant").onclick();failure=0;
+    check(panel.stale && panel.offline && writes===writesBefore+1 && field("session").textContent==="—","Dừng đồng hồ khi chưa xác nhận được lệnh");
+    await panel.tick(panel.nextRead+1);await panel.tick(panel.nextRead+1);
+    check(!panel.offline && field("grant").disabled && writes===writesBefore+1 && !s.extra_seconds,
+      "Kết nối lại chỉ đọc, không gửi lại lệnh cấp thêm và vẫn yêu cầu xác minh");
+    s={...initial};await panel.load(true);
     panel.scrollTop = 0;
     document.querySelector("#view").scrollTop = 0;
     result.textContent = `PASS · ${checks} kiểm tra`;

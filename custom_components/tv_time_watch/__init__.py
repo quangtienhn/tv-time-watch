@@ -22,7 +22,16 @@ from homeassistant.exceptions import (
 from homeassistant.helpers import device_registry
 
 from .client import Client, PairingError, address, valid_command
-from .const import CONF_SIDEBAR, DOMAIN, MODULE, NAME, PANEL, VERSION
+from .const import (
+    CONF_POLL_INTERVAL,
+    CONF_SIDEBAR,
+    DEFAULT_POLL_INTERVAL,
+    DOMAIN,
+    MODULE,
+    NAME,
+    PANEL,
+    VERSION,
+)
 from .pairing import connect
 from .wallpaper import MAX_BYTES, validate_image
 
@@ -42,6 +51,9 @@ class Runtime:
     data: dict | None = None
     listeners: set = field(default_factory=set)
     timer: asyncio.TimerHandle | None = None
+    interval: int = DEFAULT_POLL_INTERVAL
+    updated: float = 0
+    reads: int = 0
     scan: asyncio.Future | None = None
     uploading: bool = False
 
@@ -49,17 +61,26 @@ class Runtime:
         if routes.active is not self:
             return
         self.data = data
+        self.updated = hass.loop.time()
+        self.schedule(hass, routes)
         for listener in tuple(self.listeners):
             listener()
-        # A panel refresh or successful command also feeds the entities. No
-        # independent poll per entity and no recurring work after unloading.
+
+    def schedule(self, hass, routes):
+        """A single deadline for the entry, including when no dashboard is open."""
         if self.timer:
             self.timer.cancel()
-        self.timer = hass.loop.call_later(12, lambda: hass.async_create_task(self.poll(hass, routes)))
 
-    async def poll(self, hass, routes):
+        def due():
+            hass.async_create_task(self.poll(hass, routes, timer))
+
+        self.timer = timer = hass.loop.call_at(self.updated + self.interval, due)
+
+    async def poll(self, hass, routes, timer):
         async with self.lock:
-            if routes.active is self:
+            # A read, command or options change may have superseded this tick
+            # while it was waiting for the same lock as the HTTP view.
+            if routes.active is self and self.timer is timer:
                 await self.exchange(hass, routes)
 
     async def exchange(self, hass, routes, command=None, image=None):
@@ -70,6 +91,8 @@ class Runtime:
                 code, data = await hass.async_add_executor_job(self.client.wallpaper, command, image)
         except (OSError, HTTPException, ValueError, RecursionError):
             code, data = 503, {"error": "offline"}
+        if command is None:
+            self.reads += 1
         if command is None or code == 200 or code >= 500:
             self.publish(hass, routes, data if code == 200 else None)
         return code, data
@@ -119,6 +142,8 @@ class TVTimeWatchView(HomeAssistantView):
             return self.json({"error": "denied"}, status_code=403)
         if (runtime := self.routes.active) is None:
             raise web.HTTPNotFound
+        automatic = not write and request.query.get("poll") == "1"
+        reads = runtime.reads
         body = None
         if write:
             if (request.content_type != "application/json" or request.headers.get("Content-Encoding")
@@ -134,9 +159,19 @@ class TVTimeWatchView(HomeAssistantView):
         async with runtime.lock:
             if self.routes.active is not runtime:
                 raise web.HTTPNotFound
-            code, data = await runtime.exchange(self.hass, self.routes, body)
-            if self.routes.active is not runtime:
+            # Automatic panel updates share the coordinator's latest sample.
+            # Plain GET always reads the TV or joins a GET already in flight.
+            if not write and (reads != runtime.reads or
+                              (automatic and self.hass.loop.time() < runtime.timer.when())):
+                code, data = (200, runtime.data) if runtime.data is not None else (503, {"error": "offline"})
+            else:
+                code, data = await runtime.exchange(self.hass, self.routes, body)
+            if self.routes.active is not runtime or not request[KEY_HASS_USER].is_admin:
                 raise web.HTTPNotFound
+            if automatic and code == 200:
+                # HA-only timing; never send these fields back to the monitor.
+                age = max(0, self.hass.loop.time() - runtime.updated)
+                data = {**data, "poll_interval": runtime.interval, "sample_age_ms": int(age * 1000)}
             return self.json(data, status_code=code, headers={"Cache-Control": "no-store"})
 
 
@@ -299,12 +334,17 @@ def _register_device(hass, entry):
 
 
 async def _options_changed(hass, entry):
+    routes = hass.data[DOMAIN]
     runtime = getattr(entry, "runtime_data", None)
-    if not runtime or hass.data[DOMAIN].active is not runtime:
+    if not runtime or routes.active is not runtime:
         return
     if runtime.client.host != entry.data[CONF_HOST]:
         hass.config_entries.async_schedule_reload(entry.entry_id)
     else:
+        interval = entry.options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL)
+        if runtime.interval != interval:
+            runtime.interval = interval
+            runtime.schedule(hass, routes)
         _panel(hass, entry, runtime)
 
 
@@ -344,7 +384,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry[Runtime]) ->
         raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key=str(err)) from None
     if routes.active:
         raise ConfigEntryError(f"{NAME} already active")
-    runtime = Runtime(client, module)
+    runtime = Runtime(client, module, interval=entry.options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL))
     _register_device(hass, entry)
     _panel(hass, entry, runtime)
     entry.runtime_data = routes.active = runtime
@@ -369,7 +409,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry[Runtime]) -
     runtime.timer.cancel()
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         routes.active = runtime
-        runtime.publish(hass, routes, runtime.data)
+        runtime.schedule(hass, routes)
         return False
     if hass.data.get(frontend.DATA_PANELS, {}).get(PANEL) is runtime.panel:
         frontend.async_remove_panel(hass, PANEL)
