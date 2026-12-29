@@ -64,9 +64,9 @@
     }
   },
   "options": {"step": {"init": {
-    "title": "Điều hướng TV Time Watch",
-    "description": "Ẩn lối tắt vẫn giữ kết nối và giới hạn trên TV. Quản trị viên có thể mở /tv-time-watch.",
-    "data": {"show_in_sidebar": "Hiện TV Time Watch trên thanh bên"}
+    "title": "Tùy chọn TV Time Watch",
+    "description": "Home Assistant đọc trạng thái TV mỗi 20 giây theo mặc định, kể cả khi đóng bảng. Ẩn lối tắt vẫn giữ kết nối và giới hạn trên TV.",
+    "data": {"show_in_sidebar": "Hiện TV Time Watch trên thanh bên", "poll_interval": "Chu kỳ đọc trạng thái TV (10–60 giây)"}
   }}},
   "exceptions": {
     "missing_files": {"message": "Chưa có kết nối TV Time Watch. Chọn Cấu hình lại để ghép với TV."},

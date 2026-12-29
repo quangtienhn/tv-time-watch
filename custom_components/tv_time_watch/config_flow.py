@@ -7,7 +7,15 @@ from homeassistant.core import callback
 
 from . import pairing
 from .client import PairingError, address
-from .const import CONF_SIDEBAR, DOMAIN, NAME
+from .const import (
+    CONF_POLL_INTERVAL,
+    CONF_SIDEBAR,
+    DEFAULT_POLL_INTERVAL,
+    DOMAIN,
+    MAX_POLL_INTERVAL,
+    MIN_POLL_INTERVAL,
+    NAME,
+)
 
 
 class TVTimeWatchConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -128,8 +136,11 @@ class TVTimeWatchConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class TVTimeWatchOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
+        options = self.config_entry.options
         if user_input is not None:
-            return self.async_create_entry(title="", data={CONF_SIDEBAR: user_input[CONF_SIDEBAR]})
+            return self.async_create_entry(title="", data={**options, **user_input})
         return self.async_show_form(step_id="init", data_schema=vol.Schema({
-            vol.Required(CONF_SIDEBAR, default=self.config_entry.options.get(CONF_SIDEBAR, True)): bool,
+            vol.Required(CONF_SIDEBAR, default=options.get(CONF_SIDEBAR, True)): bool,
+            vol.Required(CONF_POLL_INTERVAL, default=options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL)):
+                vol.All(vol.Coerce(int), vol.Range(min=MIN_POLL_INTERVAL, max=MAX_POLL_INTERVAL)),
         }))

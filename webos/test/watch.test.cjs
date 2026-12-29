@@ -10,6 +10,37 @@ test("idle: three subscriptions, minute reconciliation, no disk churn or HA depe
   assert.equal(a.calls.length, 6+4*3); assert.equal(a.db.load().state.revision, 1);
   assert.equal(a.monitor.children().length, 3); await a.stop();
 });
+test("HA status: silent playback, screen saver and automatic recovery with no remote input", async () => {
+  const a = await simulation({enabled:true,session_limit_seconds:3600,daily_quota_seconds:7200});
+  const read = () => a.handle("ha","/status");
+  try {
+    a.open();
+    for (let seconds=20;seconds<=600;seconds+=20) {
+      await a.advance(20000);
+      const ledger=a.db.load().state, before=a.status();
+      const s=await read();
+      assert.deepEqual(await read(),s);
+      assert.deepEqual(a.status(),before);
+      assert.deepEqual(a.db.load().state,ledger);
+      assert(s.ready && !s.degraded && s.tracking && s.foreground===YT);
+      // A GET reports the latest monitor tick (at most one second old).
+      assert(s.session_remaining_seconds>=3600-seconds && s.session_remaining_seconds<3601-seconds);
+      assert.equal(s.session_remaining_seconds+s.session_used_seconds,3600);
+    }
+    a.tv.active=false; a.tv.inactiveState="Screen Saver";
+    await a.advance(20000);
+    const idle=await read(), saved=a.db.load().state;
+    assert(!idle.ready && idle.degraded && !idle.tracking && idle.foreground===null);
+    await a.advance(65000);
+    assert.equal((await read()).used_seconds_today,idle.used_seconds_today);
+    assert.deepEqual(a.db.load().state,saved);
+    a.tv.active=true; await a.advance(65000);
+    const live=await read();
+    assert(live.ready && !live.degraded && live.tracking && live.foreground===YT);
+    assert(live.used_seconds_today>idle.used_seconds_today && live.version===idle.version);
+    assert.deepEqual(a.actions,[]);
+  } finally {await a.stop();}
+});
 test("session expiry, locked relaunch after UI dismissal; prompt only after confirmed close and stable Home", async () => {
   const a = await simulation(settings); a.open(); await a.advance(1250); a.event("background"); a.front(HOME);
   await a.advance(8000); a.front("other.package"); await a.advance(1000); a.front();

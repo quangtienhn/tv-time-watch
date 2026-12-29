@@ -64,9 +64,9 @@
     }
   },
   "options": {"step": {"init": {
-    "title": "TV Time Watch navigation",
-    "description": "Hiding the shortcut keeps the TV limits and connection active. Administrators can still open /tv-time-watch.",
-    "data": {"show_in_sidebar": "Show TV Time Watch in the sidebar"}
+    "title": "TV Time Watch options",
+    "description": "Home Assistant reads TV status every 20 seconds by default, even with the panel closed. Hiding the shortcut keeps the TV limits and connection active.",
+    "data": {"show_in_sidebar": "Show TV Time Watch in the sidebar", "poll_interval": "TV status update interval (10–60 seconds)"}
   }}},
   "exceptions": {
     "missing_files": {"message": "No TV Time Watch connection. Select Reconfigure to pair with the TV."},

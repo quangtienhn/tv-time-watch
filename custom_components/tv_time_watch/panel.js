@@ -10,15 +10,15 @@ const layout = `<style>
     --ink:var(--primary-text-color,#192f37); --paper:var(--card-background-color,#fff);
     --accent:#076863; --on-accent:#fff; --warning:#964215;
     --sub:color-mix(in srgb,var(--ink) 76%,var(--paper));
-    --line:var(--divider-color,color-mix(in srgb,var(--ink) 52%,var(--paper)));
-    --edge:color-mix(in srgb,var(--ink) 56%,var(--paper));
+    --line:color-mix(in srgb,var(--ink) 56%,var(--paper));
+    --edge:color-mix(in srgb,var(--ink) 62%,var(--paper));
     --tint:color-mix(in srgb,var(--accent) 9%,var(--paper));
     display:block;height:100%;overflow:auto;container-type:inline-size;color-scheme:light;
     background:var(--primary-background-color,#f4f7f8);color:var(--ink);
     font:400 16px/1.45 var(--ha-font-family-body,system-ui,sans-serif);scroll-padding-block:88px;
   }
   :host([dark]) {--accent:#83e4d6;--on-accent:#063933;--warning:#ffbe86;color-scheme:dark;
-    --line:color-mix(in srgb,var(--ink) 40%,var(--paper))}
+    --line:color-mix(in srgb,var(--ink) 48%,var(--paper))}
   * {box-sizing:border-box;min-width:0}
   [hidden],:host([denied]) {display:none!important}
   svg {width:21px;height:21px;flex:none}
@@ -34,8 +34,11 @@ const layout = `<style>
   #brand {width:32px;height:32px}
   #menu {border:0;padding:0;width:44px;margin-left:-10px;margin-right:4px}
   #reload {margin-left:auto}
+  #reload[aria-busy=true] svg {animation:reading 1s linear infinite}
+  @keyframes reading {to {transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce) {#reload[aria-busy=true] svg {animation:none}}
   main,.card,.fields {display:grid;gap:18px}
-  main {padding-block:24px 48px;grid-template-columns:2fr 3fr}
+  main {padding-block:24px 48px;grid-template-columns:minmax(0,1fr)}
   .card {background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:22px;align-content:start}
   .wide {grid-column:1/-1}
   footer {text-align:right;font-size:12px;color:var(--secondary-text-color,var(--sub));overflow-wrap:anywhere}
@@ -59,16 +62,16 @@ const layout = `<style>
   #quick [aria-pressed=true] {background:var(--tint);color:var(--accent);border-color:currentColor}
   .choices {align-items:center}
   #freePill {display:inline-block;margin-top:8px;border-radius:20px;padding:6px 12px;color:var(--accent);background:var(--tint);font-weight:600}
-  #catalog {display:grid;gap:8px}
+  #catalog {display:grid;gap:8px;border:1px solid var(--line);border-radius:10px;padding:12px}
   #catalog button {justify-self:end}
   .clock strong {overflow-wrap:anywhere}
-  #uploadBox {border-top:1px solid var(--line);padding-top:8px}
+  #uploadBox,.parent {border-top:1px solid var(--line);padding-top:14px}
   #photo {margin-block:8px}
   #notice,#scanError {color:var(--warning)}
   #detected {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   #detected button {max-width:100%;font-size:14px;overflow-wrap:anywhere}
   .current,.appRow,.add,.appFooter {display:flex;align-items:center;gap:12px}
-  .current {padding:12px 16px;border-radius:10px;background:var(--tint)}
+  .current {padding:12px 16px;border:1px solid var(--line);border-radius:10px;background:var(--tint)}
   .current div,.appFooter p,.add label,.appRow label,.appRow label span {flex:1}
   .current strong,code {display:block;overflow-wrap:anywhere}
   code {font:13px/1.5 ui-monospace,monospace;color:var(--sub)}
@@ -90,8 +93,12 @@ const layout = `<style>
   #status[data-mode=ok] {color:var(--accent)}
   #status[data-mode=warn] {color:var(--warning)}
   .fields {grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:end}
+  .controlGrid {display:grid;grid-template-columns:1fr 1fr;gap:22px}
+  .group {display:grid;gap:14px;align-content:start}
+  .controlGrid>.group+.group {border-left:1px solid var(--line);padding-left:22px}
   .actions {gap:10px}
-  .grant {border-top:1px solid var(--line);padding-top:18px;grid-template-columns:1fr auto}
+  .grant {grid-template-columns:1fr auto}
+  .controlGrid .group p+.fields {border-top:1px solid var(--line);padding-top:14px}
   .pin {grid-template-columns:1fr 1fr auto}
   label {display:grid;gap:6px;font-weight:550;font-size:14px;overflow-wrap:anywhere}
   button,input,select {font-family:inherit;font-size:16px;color:inherit;
@@ -111,7 +118,9 @@ const layout = `<style>
   #note:empty {display:none}
   #note[data-error] {border-color:var(--warning);background:color-mix(in srgb,var(--warning) 9%,var(--paper))}
   @container (max-width:850px) {
-    main {grid-template-columns:1fr;padding-block:16px 32px;gap:14px}
+    main {padding-block:16px 32px;gap:14px}
+    .controlGrid {grid-template-columns:1fr;gap:14px}
+    .controlGrid>.group+.group {border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:14px}
     main,.toolbar {padding-inline:16px}
     .card {padding:18px;gap:16px}
     .summary {grid-template-columns:1fr 1fr;align-items:start}
@@ -158,8 +167,33 @@ const layout = `<style>
 <main lang="vi">
   <section class="card summary wide" aria-labelledby="overview">
     <div><h2 id="overview">Tổng quan</h2><div id="status" role="status">Đang kết nối…</div><p id="detail"></p>
+      <p id="sync" role="status"></p>
       <p id="freePill" hidden></p><p id="notice"></p></div>
     ${clock("session", "Còn trong phiên")}${clock("daily", "Còn hôm nay")}
+  </section>
+  <section class="card wide" aria-labelledby="controls">
+    <h2 id="controls">${icon("M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0")}Điều khiển</h2>
+    <div class="controlGrid">
+      <div class="group">
+        <div id="quick" aria-label="Chọn số phút cấp thêm"></div>
+        <div class="fields grant">${minutes("grantM", "Số phút cấp thêm")}
+          <button id="grant" class="primary" aria-describedby="grantHint">${icon("M5 12h14M12 5v14")}Cấp thêm</button>
+        </div>
+        <p id="grantHint">Cấp thêm cho cả phiên và ngày. Giờ ngủ và khóa thủ công vẫn áp dụng.</p>
+        <div class="fields grant"><label>Xem tự do<select id="duration"><option value="30">30 phút</option><option value="60">1 giờ</option>
+          <option value="120" selected>2 giờ</option><option value="180">3 giờ</option></select></label>
+          <button id="parent_free">Xem 2 giờ</button><button id="stop_parent_free" hidden>Tắt xem 2 giờ</button></div>
+        <p>Không tính giờ và tạm bỏ qua giờ ngủ. Khóa thủ công vẫn có hiệu lực.</p>
+      </div>
+      <div class="group">
+        <div class="fields actions">
+          <button id="toggle">Tạm tắt</button><button id="lock">Khóa</button><button id="unlock" hidden>Mở khóa</button>
+          <button id="new_session" class="wide" aria-describedby="sessionHint">${icon("M4 12a8 8 0 1 1 2 5M4 5v7h7M12 8v5l3 2")}Phiên mới</button>
+        </div>
+        <p id="sessionHint">Phiên mới bắt đầu lại từ 0 phút đã xem. Tổng thời gian đã dùng hôm nay vẫn được giữ.</p>
+        <div class="fields"><button id="reset_bonus">Xóa phút thưởng</button><button id="reset_day">Đặt lại ngày</button></div>
+      </div>
+    </div>
   </section>
   <section class="card wide" aria-labelledby="appsTitle">
     <h2 id="appsTitle">${icon("M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z")}Ứng dụng tính giờ</h2>
@@ -187,25 +221,7 @@ const layout = `<style>
       <div class="appFooter"><p id="appCount" role="status"></p><button id="saveApps" class="primary">Lưu danh sách</button></div>
     </div>
   </section>
-  <section class="card" aria-labelledby="controls">
-    <h2 id="controls">${icon("M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0")}Điều khiển</h2>
-    <div class="fields actions">
-      <button id="toggle">Tạm tắt</button><button id="lock">Khóa</button><button id="unlock" hidden>Mở khóa</button>
-      <button id="new_session" class="wide" aria-describedby="sessionHint">${icon("M4 12a8 8 0 1 1 2 5M4 5v7h7M12 8v5l3 2")}Phiên mới</button>
-    </div>
-    <p id="sessionHint">Phiên mới bắt đầu lại từ 0 phút đã xem. Tổng thời gian đã dùng hôm nay vẫn được giữ.</p>
-    <div id="quick" aria-label="Chọn số phút cấp thêm"></div>
-    <div class="fields grant">${minutes("grantM", "Số phút cấp thêm")}
-      <button id="grant" class="primary" aria-describedby="grantHint">${icon("M5 12h14M12 5v14")}Cấp thêm</button>
-    </div>
-    <p id="grantHint">Cấp thêm cho cả phiên và ngày. Giờ ngủ và khóa thủ công vẫn áp dụng.</p>
-    <div class="fields"><button id="reset_bonus">Xóa phút thưởng</button><button id="reset_day">Đặt lại ngày</button></div>
-    <div class="fields grant"><label>Xem tự do<select id="duration"><option value="30">30 phút</option><option value="60">1 giờ</option>
-      <option value="120" selected>2 giờ</option><option value="180">3 giờ</option></select></label>
-      <button id="parent_free">Xem 2 giờ</button><button id="stop_parent_free" hidden>Tắt xem 2 giờ</button></div>
-    <p>Không tính giờ và tạm bỏ qua giờ ngủ. Khóa thủ công vẫn có hiệu lực.</p>
-  </section>
-  <section class="card" aria-labelledby="settings">
+  <section class="card wide" aria-labelledby="settings">
     <h2 id="settings">${icon("M3 4h18v13H3zM8 21h8M12 17v4")}Cài đặt trên TV</h2>
     <div class="fields settings">
       <p class="wide">0 phút: không giới hạn. Giờ địa phương UTC+7.</p>
@@ -215,7 +231,7 @@ const layout = `<style>
       <label>Giờ ngủ<select id="sleep"><option value="off">Tắt</option><option value="on">Bật</option></select></label>
       <label>Bắt đầu ngủ<input id="sleepStart" type="time" required></label><label>Mở lại<input id="sleepEnd" type="time" required></label>
       <label class="wide">Mức cấp nhanh (tối đa 8, cách nhau bằng dấu phẩy)<input id="options" maxlength="48" required></label>
-      ${minutes("step", "Phút mỗi lần cấp")}<label>Giờ làm mới (UTC+7)<input id="reset" type="time" required></label>
+      ${minutes("step", "Mức cấp mặc định trên TV và HA (phút)")}<label>Giờ làm mới (UTC+7)<input id="reset" type="time" required></label>
       <label>Ảnh nền<select id="background"><option value="mountains">Hoàng hôn</option><option value="ocean">Biển</option>
         <option value="night">Đêm</option><option value="custom">Ảnh riêng trên TV</option></select></label>
       <label>Thời gian còn lại<select id="show"><option value="yes">Hiện</option><option value="no">Ẩn</option></select></label>
@@ -226,14 +242,14 @@ const layout = `<style>
       <p>JPG, PNG hoặc WebP tĩnh, tối đa 8 MiB. Thông tin vị trí và hướng xoay EXIF sẽ bị xóa. Lưu cài đặt trước khi đổi ảnh.</p>
       <label>Chọn ảnh<input id="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
       <div class="fields"><button id="upload">Dùng ảnh này</button><button id="removePhoto">Xóa ảnh riêng</button></div></details>
-  </section>
-  <section class="card wide" aria-labelledby="parent">
-    <h2 id="parent">${icon("M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3")}Mã PIN phụ huynh</h2>
-    <p id="pinHint">Dùng HTTPS để đặt lại mã gồm 6 chữ số. Mã mới sẽ thay thế mã hiện tại trên TV.</p>
-    <div class="fields pin">
-      <label>PIN mới<input id="new" type="password" inputmode="numeric" autocomplete="off" maxlength="6"></label>
-      <label>Nhập lại PIN<input id="repeat" type="password" inputmode="numeric" autocomplete="off" maxlength="6"></label>
-      <button id="pin" aria-describedby="pinHint">Đặt lại PIN</button>
+    <div class="group parent" role="group" aria-labelledby="parent">
+      <h2 id="parent">${icon("M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3")}Mã PIN phụ huynh</h2>
+      <p id="pinHint">Dùng HTTPS để đặt lại mã gồm 6 chữ số. Mã mới sẽ thay thế mã hiện tại trên TV.</p>
+      <div class="fields pin">
+        <label>PIN mới<input id="new" type="password" inputmode="numeric" autocomplete="off" maxlength="6"></label>
+        <label>Nhập lại PIN<input id="repeat" type="password" inputmode="numeric" autocomplete="off" maxlength="6"></label>
+        <button id="pin" aria-describedby="pinHint">Đặt lại PIN</button>
+      </div>
     </div>
   </section>
   <div id="note" role="status" aria-atomic="true"></div>
@@ -241,6 +257,8 @@ const layout = `<style>
 </main>`;
 
 const fmt = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+const READ_TIMEOUT = 9000;
+const usable = s => !!(s?.version && s.ready && !s.degraded && s.calendar && (!s.apps || s.foreground));
 const hex = bytes => Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, "0")).join("");
 
 // Immediate feedback only. The monitor also checks installed app metadata.
@@ -264,9 +282,12 @@ class TVTimeWatchPanel extends HTMLElement {
     this.attachShadow({mode:"open"}).innerHTML = layout;
     const $ = this.$ = id => this.shadowRoot.getElementById(id);
     this.generation = 0;
+    this.pollMs = 20000;
     this.visibility = () => {
-      if (document.hidden) this.clearPin();
-      else this.load();
+      if (document.hidden) {
+        this.clearPin();
+        this.cancelRead();
+      } else if (!this.writing) this.load(false, true);
     };
     $("menu").onclick = () => this.dispatchEvent(new CustomEvent("hass-toggle-menu", {bubbles:true, composed:true}));
     $("reload").onclick = () => {
@@ -367,14 +388,17 @@ class TVTimeWatchPanel extends HTMLElement {
   start() {
     if (!this.adminId || this.interval) return;
     document.addEventListener("visibilitychange", this.visibility);
-    this.interval = setInterval(() => this.load(), 10000);
-    this.load();
+    this.nextRead = 0;
+    // One display tick. Only contact HA when its shared snapshot is due.
+    this.interval = setInterval(() => this.tick(), 1000);
+    this.load(false, true);
   }
   stop() {
     clearInterval(this.interval);
     this.interval = null;
     document.removeEventListener("visibilitychange", this.visibility);
     this.generation++;
+    this.cancelRead();
     this.busy = this.writing = this.editing = this.stale = this.offline = false;
     this.clearState();
     this.note("");
@@ -383,13 +407,14 @@ class TVTimeWatchPanel extends HTMLElement {
   clearState() {
     this.clearCatalog();
     this.state = null;
+    this.sampleAt = null;
     this.editing = this.editingApps = this.stale = false;
     this.draftApps = [];
     this.$("appList").replaceChildren();
     this.$("detected").replaceChildren();
     this.suggestions = null;
     this.$("appEditor").hidden = this.$("legacy").hidden = true;
-    for (const id of ["foreground", "foregroundId", "tracking", "appCount", "managed", "notice", "freePill", "quick"]) this.$(id).textContent = "";
+    for (const id of ["foreground", "foregroundId", "tracking", "appCount", "managed", "notice", "freePill", "quick", "sync"]) this.$(id).textContent = "";
     this.$("freePill").hidden=true;
     for (const el of this.shadowRoot.querySelectorAll("input,select")) el.value = "";
     this.status("Đang kết nối…", "", "");
@@ -403,9 +428,10 @@ class TVTimeWatchPanel extends HTMLElement {
   }
   controls() {
     const s = this.state;
-    const blocked = !s?.version || s.protocol!==3 || this.stale || this.offline || this.writing;
+    const blocked = !usable(s) || s.protocol!==3 || this.stale || this.offline || this.writing || this.refreshing;
     for (const el of this.shadowRoot.querySelectorAll("main button,main input,main select")) el.disabled = !!blocked;
-    this.$("reload").disabled = !!this.writing;
+    this.$("reload").disabled = !!(this.writing || this.refreshing);
+    this.$("reload").setAttribute("aria-busy",String(!!this.refreshing));
     if (!blocked) {
       const full = this.draftApps.length >= 12;
       this.$("scan").disabled=this.scanning || !s.ready || s.capabilities?.appCatalog!==1;
@@ -438,7 +464,7 @@ class TVTimeWatchPanel extends HTMLElement {
     if (this.busy || this.$("addSave").disabled || this.$("addSave").hidden || this.$("appId").value.trim())
       return this.note("Hoàn tất bản nháp trước khi thêm nhanh.",true);
     await this.load();
-    if (gen!==this.generation) return;
+    if (gen!==this.generation || this.offline || this.stale || !usable(this.state)) return;
     const fresh=this.state;
     if (this.$("addSave").disabled || this.$("addSave").hidden || !fresh?.ready || fresh.instance!==s.instance ||
         fresh.version!==s.version || fresh.foreground!==id || !fresh.selectable || !selectable(id) || this.$("appId").value.trim())
@@ -540,15 +566,16 @@ class TVTimeWatchPanel extends HTMLElement {
     const $ = this.$, s = this.state, id = s.foreground;
     const current = s.apps.find(a => a.id === id);
     const title=current?.name || s.foreground_name || this.catalog?.items.find(a=>a.id===id)?.title;
-    $("foreground").textContent = title || id || "Chưa xác định";
-    $("foregroundId").textContent = title && title !== id ? id : "";
-    $("managed").textContent = current ? (current.track?"Đang được quản lý":"Đã thêm · Đang tắt") :
+    const known = usable(s) && !this.offline;
+    $("foreground").textContent = known ? title || id : "Chưa xác định";
+    $("foregroundId").textContent = known && title && title !== id ? id : "";
+    $("managed").textContent = !known ? "" : current ? (current.track?"Đang được quản lý":"Đã thêm · Đang tắt") :
       s.selectable && selectable(id) ? "Chưa quản lý" : "Không thể chọn màn hình này";
-    $("tracking").textContent = !s.ready ? "Đang đồng bộ" : s.tracking ? "Đang tính giờ" :
+    $("tracking").textContent = !known ? "Chờ TV xác nhận ứng dụng" : s.tracking ? "Đang tính giờ" :
       !s.enabled ? "Đã tạm tắt quản lý" : !current?.track ? "Không tính giờ" : s.locked ? "Đã khóa" : "Đang chờ xác nhận";
-    $("addCurrent").hidden = !s.ready || !s.selectable || !selectable(id) || this.draftApps.some(a => a.id === id);
+    $("addCurrent").hidden = !known || !s.selectable || !selectable(id) || this.draftApps.some(a => a.id === id);
     $("addSave").hidden=$("addCurrent").hidden || this.editingApps || this.editing || s.locked;
-    const options = (s.detected || []).filter(item => selectable(item) && item !== id && !this.draftApps.some(a => a.id === item));
+    const options = (known ? s.detected || [] : []).filter(item => selectable(item) && item !== id && !this.draftApps.some(a => a.id === item));
     if (this.suggestions !== options.join(",")) {
       this.suggestions = options.join(",");
       $("detected").hidden = !options.length;
@@ -574,13 +601,45 @@ class TVTimeWatchPanel extends HTMLElement {
   }
   meter(id, left, used, limit, extra = 0) {
     const $ = this.$;
-    $(id).textContent = limit ? fmt(left) : limit===0 ? "∞" : "—";
+    $(id).textContent = limit ? fmt(Math.ceil(left)) : limit===0 ? "∞" : "—";
     $(id + "Bar").style.width = limit ? `${Math.min(100, left / (limit + extra) * 100)}%` : "0";
     $(id + "Used").textContent = limit ? `Đã dùng ${fmt(used)} / ${fmt(limit)}` + (extra ? ` + ${fmt(extra)}` : "") :
       limit===0 ? `Không giới hạn · Đã dùng ${fmt(used)}` : "";
   }
+  pauseDisplay() {
+    this.sampleAt = null;
+    this.meter("session"); this.meter("daily");
+    this.$("freePill").hidden=true;
+  }
+  displayTime(now) {
+    const s=this.state;
+    if (this.sampleAt == null || this.offline || !usable(s)) return;
+    // Interpolate one confirmed sample for display only. Never change s, infer
+    // an unlock/reset, or count past the first finite limit or free period.
+    const elapsed=Math.max(0, Math.min(now-this.sampleAt,this.pollMs)/1000);
+    const delta=s.tracking && s.enabled && !s.locked && !s.parent_free ? Math.min(elapsed,
+      s.session_limit_seconds ? s.session_remaining_seconds : Infinity,
+      s.daily_quota_seconds ? s.remaining_seconds : Infinity) : 0;
+    this.meter("session",s.session_remaining_seconds-delta,s.session_used_seconds,s.session_limit_seconds,s.extra_seconds);
+    this.meter("daily",s.remaining_seconds-delta,s.used_seconds_today,s.daily_quota_seconds,s.extra_seconds);
+    this.$("freePill").hidden=!s.parent_free;
+    if (s.parent_free) this.$("freePill").textContent=`Xem tự do còn ${fmt(Math.ceil(Math.max(0,s.free_remaining_seconds-elapsed)))}`;
+  }
+  tick(now=performance.now()) {
+    if (!this.interval || document.hidden) return;
+    if (this.sampleAt != null && now-this.sampleAt > this.pollMs+READ_TIMEOUT) {
+      this.disconnected("Dữ liệu đã quá hạn. Đang chờ TV phản hồi.");
+    }
+    if (this.state?.tracking || this.state?.parent_free) this.displayTime(now);
+    if (!this.busy && now>=this.nextRead) return this.load(false,true);
+  }
   render(s, refresh = false, ownWrite = false) {
     const $ = this.$, old = this.state;
+    const now=performance.now();
+    if (Number.isInteger(s.poll_interval) && s.poll_interval>=10 && s.poll_interval<=60) this.pollMs=s.poll_interval*1000;
+    const age=s.sample_age_ms ?? 0;
+    if (!Number.isFinite(age) || age<0 || age>=this.pollMs) throw Error("expired");
+    this.nextRead=now+this.pollMs-age;
     const changed = old && (old.version !== s.version || old.instance !== s.instance);
     if (refresh) this.stale = this.editing = this.editingApps = false;
     if (changed && (this.editing || this.editingApps) && !ownWrite) this.stale = true;
@@ -592,7 +651,7 @@ class TVTimeWatchPanel extends HTMLElement {
       return;
     }
     this.state = s;
-    if (refresh || old?.instance!==s.instance || !s.ready || !s.apps) this.clearCatalog();
+    if (refresh || old?.instance!==s.instance || !usable(s) || !s.apps) this.clearCatalog();
     this.scanAge();
     $("legacy").hidden = !!s.apps;
     $("appEditor").hidden = !s.apps;
@@ -605,13 +664,19 @@ class TVTimeWatchPanel extends HTMLElement {
       this.drawApps();
     } else this.appStatus();
     const reason = {sleep:`Giờ ngủ đến ${s.sleep_end}`,session_limit:"Đã hết giờ của phiên", daily_quota:"Hết giờ hôm nay. Cấp thêm hoặc đặt lại ngày.", manual:"Đang khóa thủ công"}[s.lock_reason];
-    const detail = !s.enabled ? "Tạm ngừng tính giờ" : reason || (s.tracking ? "Đang tính giờ xem" : "Chưa tính giờ xem");
-    this.status(s.degraded ? "Cần kiểm tra" : !s.enabled ? "Đã tắt" : s.locked ? "Đã khóa" : "Đang bật",
-      `${detail} · phút:giây` + (s.calendar ? "" : " · Giờ TV chưa xác minh"),
-      s.degraded || (s.enabled && s.locked) ? "warn" : s.enabled ? "ok" : "");
+    if (!usable(s)) {
+      this.pauseDisplay();
+      const detail=!s.calendar ? "Giờ TV chưa được xác minh." : !s.ready ? "TV chưa sẵn sàng. Đang chờ đồng bộ." :
+        s.degraded ? "Bộ theo dõi báo lỗi. Đang chờ cập nhật." : "TV chưa xác nhận ứng dụng đang mở.";
+      this.status("Cần kiểm tra",detail,"warn");
+    } else {
+      this.sampleAt=now-age;
+      const detail = !s.enabled ? "Tạm ngừng tính giờ" : reason || (s.tracking ? "Đang tính giờ xem" : "Chưa tính giờ xem");
+      this.status(!s.enabled ? "Đã tắt" : s.locked ? "Đã khóa" : "Đang bật", `${detail} · phút:giây`,
+        s.enabled && s.locked ? "warn" : s.enabled ? "ok" : "");
+      this.displayTime(now);
+    }
     $("notice").textContent=s.protocol!==3 ? "Chỉ đọc. Cần nâng bộ TV Time Watch trên TV lên 1.3.0." : s.notice || "";
-    $("freePill").hidden=!s.parent_free;
-    $("freePill").textContent=s.parent_free ? `Xem tự do còn ${fmt(s.free_remaining_seconds)}` : "";
     $("parent_free").hidden=!!s.parent_free_until; $("stop_parent_free").hidden=!s.parent_free_until;
     if (!$("duration").value) $("duration").value="120";
     $("duration").onchange();
@@ -623,8 +688,6 @@ class TVTimeWatchPanel extends HTMLElement {
         b.onclick=()=>{$("grantM").value=amount; $("grantM").focus();}; $("quick").append(b);
       }
     }
-    this.meter("session", s.session_remaining_seconds, s.session_used_seconds, s.session_limit_seconds,s.extra_seconds);
-    this.meter("daily", s.remaining_seconds, s.used_seconds_today, s.daily_quota_seconds, s.extra_seconds);
     $("toggle").textContent = s.enabled ? "Tạm tắt" : "Bật quản lý";
     $("lock").hidden = s.manual_lock;
     $("unlock").hidden = !s.manual_lock && s.lock_reason!=="session_limit";
@@ -649,35 +712,62 @@ class TVTimeWatchPanel extends HTMLElement {
     if (this.stale) this.note("Dữ liệu đã thay đổi hoặc lệnh chưa được xác nhận. Chọn Đọc lại từ TV để bỏ bản sửa và kiểm tra.", true);
   }
 
-  async load(refresh = false) {
-    if (this.busy || document.hidden || !this.interval) return;
+  cancelRead() {
+    if (!this.read) return;
+    this.read.abort();
+    this.read=null;
+    this.refreshing=this.busy=false;
+    this.$("sync").textContent="";
+    this.controls();
+  }
+  disconnected(message) {
+    this.offline=true;
+    this.clearCatalog(); this.clearPin(); this.pauseDisplay();
+    if (this.state?.apps) this.appStatus();
+    this.$("notice").textContent="";
+    this.$("sync").textContent="";
+    this.status("Mất kết nối",message,"warn");
+    this.controls();
+  }
+  async load(refresh = false, automatic = false) {
+    if (document.hidden || !this.interval || this.writing || this.refreshing) return;
+    if (this.busy) {
+      if (!refresh) return;
+      this.cancelRead();
+    }
     const generation = this.generation;
+    const read = this.read = new AbortController();
+    const timeout = setTimeout(()=>read.abort(),READ_TIMEOUT);
     this.busy = true;
     if (refresh) {
       this.clearPin();
-      this.writing = true;
+      this.refreshing = true;
+      this.$("sync").textContent="Đang đọc từ TV…";
       this.controls();
     }
     try {
-      const s = await this.ha.callApi("GET", "tv_time_watch");
-      if (generation !== this.generation) return;
+      const path=automatic ? "tv_time_watch?poll=1" : "tv_time_watch";
+      const request = this.ha.fetchWithAuth ? this.ha.fetchWithAuth("/api/"+path,{signal:read.signal,cache:"no-store"})
+        .then(res=>{if (!res.ok) throw {status_code:res.status};return res.json();}) : this.ha.callApi("GET",path);
+      const s = await Promise.race([request,new Promise((_,reject)=>read.signal.addEventListener("abort",()=>reject(Error("timeout")),{once:true}))]);
+      if (this.read!==read || generation!==this.generation) return;
       if (refresh || this.offline || !this.stale) this.note("");
-      this.render(s, refresh);
+      this.render(s,refresh);
+      this.$("sync").textContent=refresh ? (usable(s) ? "Đã đọc lại từ TV." : "Đã nhận phản hồi. Trạng thái chưa sẵn sàng.") : "";
     } catch (err) {
-      if (generation !== this.generation) return;
-      this.offline = true;
-      this.clearCatalog(); this.$("freePill").hidden=true;
-      this.clearPin();
+      if (this.read!==read || generation!==this.generation) return;
       if ([401, 403, 404].includes(err?.status_code)) this.clearState();
-      this.status("Mất kết nối", "Dữ liệu có thể đã cũ.", "warn");
+      this.nextRead=performance.now()+this.pollMs;
+      this.disconnected("Không đọc được trạng thái TV. Sẽ tự thử lại.");
       this.note("Kiểm tra TV và quyền quản trị. TV Time Watch sẽ tự đọc lại.", true);
     } finally {
-      if (generation === this.generation) { this.busy = this.writing = false; this.controls(); }
+      clearTimeout(timeout);
+      if (this.read===read) { this.read=null; this.busy=this.refreshing=false; this.controls(); }
     }
   }
 
   async send(op, value) {
-    if (!this.interval || this.busy || this.state?.protocol!==3 || this.stale || this.offline || document.hidden) return this.note("Đang cập nhật. Vui lòng thử lại.", true);
+    if (!this.interval || this.busy || !usable(this.state) || this.state.protocol!==3 || this.stale || this.offline || document.hidden) return this.note("Đang cập nhật. Vui lòng thử lại.", true);
     const {version, instance} = this.state, generation = this.generation;
     const focus = this.shadowRoot.activeElement;
     this.busy = this.writing = true;
@@ -708,6 +798,7 @@ class TVTimeWatchPanel extends HTMLElement {
       if (op === "configure" && value.apps && err?.status_code === 400)
         return this.note("TV chưa chấp nhận danh sách. Kiểm tra ID và thử tắt ứng dụng chưa cài hoặc không được hỗ trợ.", true);
       this.stale = true;
+      if (!err?.status_code || err.status_code>=500) this.disconnected("Chưa nhận được xác nhận từ TV.");
       this.note("Chưa xác nhận thay đổi. Chọn Đọc lại từ TV trước khi thao tác tiếp.", true);
     } finally {
       if (generation === this.generation) {
