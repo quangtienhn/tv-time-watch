@@ -28,9 +28,15 @@ class MonitorEntity(Entity):
     @property
     def available(self):
         data = self.runtime.data or {}
-        if self.key not in data or not data.get("ready") or data.get("degraded"):
+        if self.key not in data or not data.get("version") or data.get("lock_reason") == "recovery":
             return False
-        return not (self.key in ("foreground", "tracking") and "apps" in data and not data.get("foreground"))
+        if self.key.endswith("seconds") or self.key == "parent_free":
+            return bool(data.get("calendar"))
+        if self.key == "foreground":
+            return bool(data.get("ready") and data.get("foreground"))
+        # ready/degraded describe webOS observation and enforcement, not the
+        # authenticated policy snapshot. tracking=False is useful while idle.
+        return True
 
     @property
     def extra_state_attributes(self):

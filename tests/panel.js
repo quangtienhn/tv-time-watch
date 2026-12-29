@@ -278,11 +278,32 @@
     delete s.sample_age_ms;
     s.ready=false;s.degraded=true;s.foreground=null;s.selectable=false;s.tracking=false;
     await panel.tick(panel.nextRead+1);
-    check(field("status").textContent==="Cần kiểm tra" && !field("managed").textContent && field("session").textContent==="—" &&
-      field("foreground").textContent==="Chưa xác định" && field("grant").disabled,"TV chưa sẵn sàng: ẩn số cũ và không phân loại ứng dụng");
+    panel.tick(panel.sampleAt+3000);
+    check(field("status").textContent==="Đang bật" && !field("managed").textContent && field("session").textContent==="21:25" &&
+      field("foreground").textContent==="Chưa xác định" && !field("grant").disabled && field("scan").disabled && !field("detect").disabled,
+      "WebOS chưa sẵn sàng: giữ mẫu chính sách, không đếm mù và chỉ khóa chức năng khám phá");
     s.ready=true;s.degraded=false;await panel.load();
-    check(!field("managed").textContent && field("session").textContent==="—", "Ứng dụng chưa xác định dù monitor đã sẵn sàng");
+    check(!field("managed").textContent && field("session").textContent==="21:25" && !field("scan").disabled && !field("grant").disabled,
+      "Ứng dụng chưa xác định không làm mất hạn mức hay vô hiệu hóa quét");
+    const unknownScans=scans;await panel.scan();
+    check(scans===unknownScans+1 && !field("catalog").hidden && field("session").textContent==="21:25" &&
+      field("addCurrent").hidden,"Quét danh mục độc lập với ứng dụng hiện tại chưa xác định");
+    panel.clearCatalog();
+    s.tracking=true; s.degraded=true; await panel.load(); panel.tick(panel.sampleAt+3000);
+    check(field("session").textContent==="21:22" && field("daily").textContent==="41:22" &&
+      field("foreground").textContent==="Chưa xác định", "Chỉ nội suy khi chính Monitor xác nhận đang tính giờ");
+    const unknownReads=reads;await field("reload").onclick();
+    check(reads===unknownReads+1 && field("session").textContent==="21:25" && !field("reload").disabled &&
+      field("sync").textContent.includes("Đã đọc"),"Đọc lại từ TV cập nhật chính sách dù chưa biết ứng dụng");
+    s.ready=false;await panel.load();panel.tick(panel.sampleAt+3000);
+    check(field("session").textContent==="21:25" && field("daily").textContent==="41:25",
+      "Không nội suy khi webOS chưa sẵn sàng dù mẫu còn cờ tracking");
+    s.ready=true;s.calendar=false;await panel.load();
+    check(field("session").textContent==="—" && field("daily").textContent==="—" && field("grant").disabled,
+      "Đồng hồ không tin cậy vẫn dừng cả hai countdown");
+    s.calendar=true;
     s.foreground="youtube.leanback.v4";s.selectable=true;s.tracking=true;s.instance="c".repeat(24);
+    s.degraded=false;
     await panel.tick(panel.nextRead+1);
     check(field("foreground").textContent==="YouTube" && field("session").textContent==="21:25" && !field("grant").disabled,
       "Tự khôi phục sau khi monitor khởi động lại");
@@ -306,9 +327,10 @@
     pendingRead.resolve({ok:true,json:()=>({...panel.state,session_remaining_seconds:900})});await reread;
     check(field("session").textContent==="15:00" && !field("reload").disabled && field("sync").textContent.includes("Đã đọc"),"Nút đọc lại cập nhật số liệu và báo kết quả");
     late=Promise.withResolvers();panel.hass=demo;
-    const slow=panel.tick(panel.nextRead+1);
-    panel.read.abort();await slow;
-    check(!panel.busy && panel.offline && field("session").textContent==="—", "Hết hạn đọc giải phóng lượt chờ");
+    const timeoutStarted=performance.now(),slow=panel.tick(panel.nextRead+1);
+    await slow;
+    check(performance.now()-timeoutStarted>=8900 && performance.now()-timeoutStarted<15000 &&
+      !panel.busy && panel.offline && field("session").textContent==="—", "Hạn đọc 9 giây thật giải phóng lượt chờ");
     const deferred=late;late=null;await panel.tick(panel.nextRead+1);deferred.resolve(sample);await settle();
     check(writes===writesBefore && !panel.offline && panel.interval===interval && field("session").textContent==="21:20", "Bỏ phản hồi muộn, không lặp lệnh hay lịch đọc");
     s.sample_age_ms=panel.pollMs;

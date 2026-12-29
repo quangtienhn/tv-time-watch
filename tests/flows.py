@@ -23,6 +23,7 @@ from homeassistant.helpers import device_registry, translation
 
 from custom_components.tv_time_watch import client, pairing
 from custom_components.tv_time_watch.const import CONF_SIDEBAR, DOMAIN, PANEL
+from custom_components.tv_time_watch.entity import MonitorEntity
 
 HOST = "192.168.50.42"
 checks = []
@@ -98,6 +99,22 @@ async def run():
     player = {"id":"org.example.movies", "name":"Phim", "track":True}
     full = {**sample(), "apps":[player], "foreground":player["id"], "selectable":True}
     check(client._status(full)==full and "apps" not in cleaned, "1.2 foreground and legacy monitor are distinguished")
+    runtime = SimpleNamespace(data=None)
+    stub = SimpleNamespace(runtime_data=runtime, entry_id="readiness", unique_id=DOMAIN)
+    keys = ("remaining_seconds", "session_remaining_seconds", "used_seconds_today", "lock_reason", "locked", "tracking")
+    projections = {key: MonitorEntity(stub, key) for key in (*keys, "foreground")}
+    for ready, degraded in ((True, False), (True, True), (False, True), (False, False)):
+        runtime.data = client._status({**full, "foreground":None, "selectable":False,
+                                      "ready":ready, "degraded":degraded})
+        check(all(projections[key].available for key in keys) and not projections["foreground"].available,
+              f"valid policy, unknown foreground: ready={ready}, degraded={degraded}")
+    runtime.data = client._status({**full, "calendar":False})
+    check(not projections["remaining_seconds"].available and not projections["session_remaining_seconds"].available
+          and projections["locked"].available, "untrusted clock hides countdown, not confirmed lock state")
+    for data in (None, {**full, "version":0, "locked":True, "lock_reason":"recovery"}):
+        runtime.data = data
+        assert not any(entity.available for entity in projections.values())
+    check(True, "offline or recovery never exposes cached policy as live")
     def select(items):
         return client.valid_command({"instance":full["instance"], "protocol":3, "version":7, "op":"configure", "value":{"apps":items}})
     long_id = "a" * 64

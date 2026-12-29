@@ -258,7 +258,9 @@ const layout = `<style>
 
 const fmt = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 const READ_TIMEOUT = 9000;
-const usable = s => !!(s?.version && s.ready && !s.degraded && s.calendar && (!s.apps || s.foreground));
+// A successful policy read and webOS discovery have different lifecycles.
+const usable = s => !!(s?.version && s.lock_reason!=="recovery" && s.calendar);
+const appKnown = s => !!(s?.ready && s.foreground);
 const hex = bytes => Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, "0")).join("");
 
 // Immediate feedback only. The monitor also checks installed app metadata.
@@ -435,7 +437,7 @@ class TVTimeWatchPanel extends HTMLElement {
     if (!blocked) {
       const full = this.draftApps.length >= 12;
       this.$("scan").disabled=this.scanning || !s.ready || s.capabilities?.appCatalog!==1;
-      this.$("addSave").disabled=full || this.editing || this.editingApps || s.locked || !s.ready || !!this.selection?.size;
+      this.$("addSave").disabled=full || this.editing || this.editingApps || s.locked || !appKnown(s) || !!this.selection?.size;
       this.$("parent_free").disabled=!s.calendar || s.manual_lock;
       this.$("duration").disabled=!!s.parent_free;
       this.$("upload").disabled=this.$("removePhoto").disabled=this.editing || !this.ha?.fetchWithAuth;
@@ -445,9 +447,10 @@ class TVTimeWatchPanel extends HTMLElement {
         box.disabled=present || !!box.dataset.blocked;
       }
       this.$("applyScan").disabled=!this.selection?.size;
-      for (const id of ["addApp", "addCurrent"]) this.$(id).disabled = full || !s.apps;
+      this.$("addApp").disabled = full || !s.apps;
+      this.$("addCurrent").disabled = full || !s.apps || !appKnown(s);
       for (const b of this.$("detected").children) if (b.tagName === "BUTTON") b.disabled = full || !s.apps;
-      this.$("saveApps").disabled = !this.editingApps || !s.apps;
+      this.$("saveApps").disabled = !this.editingApps || !s.apps || !s.ready;
       this.$("new_session").disabled = s.manual_lock || (s.daily_quota_seconds!==0 && !s.remaining_seconds);
       this.$("grant").disabled = s.extra_seconds >= 86400;
       if (!window.isSecureContext || !crypto.subtle) {
@@ -566,7 +569,7 @@ class TVTimeWatchPanel extends HTMLElement {
     const $ = this.$, s = this.state, id = s.foreground;
     const current = s.apps.find(a => a.id === id);
     const title=current?.name || s.foreground_name || this.catalog?.items.find(a=>a.id===id)?.title;
-    const known = usable(s) && !this.offline;
+    const known = usable(s) && appKnown(s) && !this.offline;
     $("foreground").textContent = known ? title || id : "Chưa xác định";
     $("foregroundId").textContent = known && title && title !== id ? id : "";
     $("managed").textContent = !known ? "" : current ? (current.track?"Đang được quản lý":"Đã thêm · Đang tắt") :
@@ -617,7 +620,7 @@ class TVTimeWatchPanel extends HTMLElement {
     // Interpolate one confirmed sample for display only. Never change s, infer
     // an unlock/reset, or count past the first finite limit or free period.
     const elapsed=Math.max(0, Math.min(now-this.sampleAt,this.pollMs)/1000);
-    const delta=s.tracking && s.enabled && !s.locked && !s.parent_free ? Math.min(elapsed,
+    const delta=s.ready && s.tracking && s.enabled && !s.locked && !s.parent_free ? Math.min(elapsed,
       s.session_limit_seconds ? s.session_remaining_seconds : Infinity,
       s.daily_quota_seconds ? s.remaining_seconds : Infinity) : 0;
     this.meter("session",s.session_remaining_seconds-delta,s.session_used_seconds,s.session_limit_seconds,s.extra_seconds);
@@ -651,7 +654,7 @@ class TVTimeWatchPanel extends HTMLElement {
       return;
     }
     this.state = s;
-    if (refresh || old?.instance!==s.instance || !usable(s) || !s.apps) this.clearCatalog();
+    if (refresh || old?.instance!==s.instance || !usable(s) || !s.ready || !s.apps) this.clearCatalog();
     this.scanAge();
     $("legacy").hidden = !!s.apps;
     $("appEditor").hidden = !s.apps;
@@ -666,14 +669,17 @@ class TVTimeWatchPanel extends HTMLElement {
     const reason = {sleep:`Giờ ngủ đến ${s.sleep_end}`,session_limit:"Đã hết giờ của phiên", daily_quota:"Hết giờ hôm nay. Cấp thêm hoặc đặt lại ngày.", manual:"Đang khóa thủ công"}[s.lock_reason];
     if (!usable(s)) {
       this.pauseDisplay();
-      const detail=!s.calendar ? "Giờ TV chưa được xác minh." : !s.ready ? "TV chưa sẵn sàng. Đang chờ đồng bộ." :
-        s.degraded ? "Bộ theo dõi báo lỗi. Đang chờ cập nhật." : "TV chưa xác nhận ứng dụng đang mở.";
+      const detail=!s.calendar ? "Giờ TV chưa được xác minh. Không nội suy thời gian." : "Cần khôi phục dữ liệu trên TV.";
       this.status("Cần kiểm tra",detail,"warn");
     } else {
       this.sampleAt=now-age;
-      const detail = !s.enabled ? "Tạm ngừng tính giờ" : reason || (s.tracking ? "Đang tính giờ xem" : "Chưa tính giờ xem");
+      const detail = !s.enabled ? "Tạm ngừng tính giờ" : reason || (s.tracking && s.ready ? "Đang tính giờ xem" : "Chưa tính giờ xem");
+      const observation = !s.ready ? " · Monitor đã phản hồi; webOS đang chờ đồng bộ ứng dụng. Chỉ hiển thị số TV xác nhận." :
+        s.degraded ? " · Monitor báo suy giảm quan sát hoặc thực thi; hạn mức là mẫu vừa đọc từ TV." :
+        s.apps && !s.foreground ? " · Chưa xác định ứng dụng; vẫn đọc được chính sách từ Monitor." : "";
       this.status(!s.enabled ? "Đã tắt" : s.locked ? "Đã khóa" : "Đang bật", `${detail} · phút:giây`,
-        s.enabled && s.locked ? "warn" : s.enabled ? "ok" : "");
+        s.degraded || !s.ready || (s.enabled && s.locked) ? "warn" : s.enabled ? "ok" : "");
+      $("detail").textContent+=observation;
       this.displayTime(now);
     }
     $("notice").textContent=s.protocol!==3 ? "Chỉ đọc. Cần nâng bộ TV Time Watch trên TV lên 1.3.0." : s.notice || "";
