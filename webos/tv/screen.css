@@ -26,6 +26,7 @@ button:hover{background:#ffffff27} button:focus,input:focus{background:var(--gol
 #context,#alert{font-size:1.36rem;margin-top:1.2rem;max-width:42rem;white-space:pre-line}#alert{color:var(--gold)}
 #notice,#feedback{color:var(--gold);min-height:1.7rem;font-size:1.25rem;margin-top:1.12rem}
 footer{justify-content:flex-start;color:#cccee1;font-size:1.15rem}footer span{margin-right:2.5rem}footer b{color:white;margin-right:.65rem;font-size:1.24rem}
+footer small{margin-left:auto;font-size:.95rem;color:#bec5d6;text-align:right}
 #admin>section:first-child{width:41rem}#admin h2{font-size:2.3rem}#summary{font-size:1.36rem;margin:.5rem 0 .85rem;white-space:pre-line}
 #actions{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}#actions button{min-height:3.35rem;background:#192642ea}
 #admin button{font-size:1.25rem;padding:.68rem .72rem}#admin .row{margin-top:.7rem;gap:.65rem}

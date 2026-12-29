@@ -120,7 +120,11 @@ class Packages(unittest.TestCase):
                 self.assertTrue(data[25]==6 and data[-8:-4]==b'IEND')
         js = self.runtime[r.PREFIX+'panel.js']
         self.assertTrue(all(v in js for v in (b'tv-time-watch-panel', b'"tv_time_watch"',b'role="switch"',b'id="saveApps"')))
-        self.assertFalse(any(v in js for v in (b'console.',b'localStorage',b'sessionStorage',b'fetch(',b'https://')))
+        credit = f'By Quang Tien - <a href="{r.REPO}" target="_blank" rel="noopener noreferrer">{r.REPO}</a>'.encode()
+        self.assertEqual(js.count(credit), 1)
+        # Only the static credit may link out. The panel must still work offline.
+        self.assertNotRegex(js.replace(credit, b''), rb'(?i)https?://')
+        self.assertFalse(any(v in js for v in (b'console.',b'localStorage',b'sessionStorage',b'fetch(')))
         self.assertIn(b'mdi:television', self.runtime[r.PREFIX+'__init__.py'])
 
     def test_ipk(self):
@@ -132,6 +136,7 @@ class Packages(unittest.TestCase):
         self.assertEqual(len(self.palm),10)
         ui = {n:self.palm[f'usr/palm/applications/{APP}/{n}'] for n in TV}
         self.assertEqual(ui, {n:(ROOT/'webos/tv'/n).read_bytes() for n in TV})
+        self.assertEqual(ui['index.html'].count(f'By Quang Tien - {r.REPO}'.encode()), 1)
         self.assertEqual(self.monitor['UI.SHA256SUMS'],sums(ui))
         package = json.loads(self.palm[f'usr/palm/packages/{APP}/packageinfo.json'])
         self.assertEqual((package['app'],package['id'],package['version'],package['services']), (APP,APP,'1.3.0',[]))

@@ -38,6 +38,8 @@ const layout = `<style>
   main {padding-block:24px 48px;grid-template-columns:2fr 3fr}
   .card {background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:22px;align-content:start}
   .wide {grid-column:1/-1}
+  footer {text-align:right;font-size:12px;color:var(--secondary-text-color,var(--sub));overflow-wrap:anywhere}
+  footer a {display:inline-block;max-width:100%;color:inherit;text-underline-offset:2px}
   .summary {grid-template-columns:1fr 1fr 1fr;align-items:center;gap:0}
   .clock {padding-left:26px;margin-left:12px;border-left:1px solid var(--line);font-size:15px;font-weight:550}
   .clock strong {display:block;font:650 36px/1.3 system-ui,sans-serif;letter-spacing:-1px;font-variant-numeric:tabular-nums}
@@ -235,6 +237,7 @@ const layout = `<style>
     </div>
   </section>
   <div id="note" role="status" aria-atomic="true"></div>
+  <footer class="wide" lang="en">By Quang Tien - <a href="https://github.com/quangtienhn/tv-time-watch" target="_blank" rel="noopener noreferrer">https://github.com/quangtienhn/tv-time-watch</a></footer>
 </main>`;
 
 const fmt = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
