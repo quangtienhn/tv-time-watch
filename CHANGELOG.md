@@ -1,6 +1,12 @@
 # TV Time Watch · Lịch sử phát hành
 
-## [1.3.0](RELEASE-NOTES.md) · Chờ duyệt
+## [1.3.1](RELEASE-NOTES.md) · Home Assistant
+
+- Bảng và entity dùng chung lượt đọc TV mỗi 20 giây theo mặc định, tùy chỉnh 10–60 giây. Đọc lại trực tiếp khi phụ huynh yêu cầu.
+- Dừng đồng hồ khi dữ liệu quá hạn, tự đọc lại sau mất kết nối, không tự gửi lại lệnh ghi. Cải thiện viền và bố cục trên điện thoại, máy tính.
+- Giữ App và Monitor 1.3.0, cặp mTLS, giao thức 3 và schema 2. Không cần chuyển đổi dữ liệu.
+
+## [1.3.0](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.0)
 
 - Giữ domain, gói TV, hook, cổng, schema 2 và cặp mTLS. Nâng từ 1.2.0 tại chỗ; lệnh cần protocol 3. Bảng mới chỉ đọc khi monitor cũ.
 - Quét theo yêu cầu, bộ nhớ đệm 60 giây, tìm kiếm, chọn nhiều, lưu nhanh có kiểm tra lại và bản nháp riêng.

@@ -1,4 +1,16 @@
-# Nâng TV Time Watch 1.2.0 → 1.3.0 và quay lui
+# Nâng TV Time Watch và quay lui
+
+## Home Assistant 1.3.0 → 1.3.1
+
+**Chỉ nâng tích hợp HA.** Giữ nguyên App, Monitor và hook 1.3.0 trên TV. Không cần ghép lại hay chuyển đổi dữ liệu.
+
+1. Nếu dùng HACS, chọn cập nhật lên 1.3.1 khi có thông báo. Nếu cài thủ công, tải `tv-time-watch-1.3.1.zip` và `SHA256SUMS` từ [v1.3.1](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.1), đối chiếu SHA-256 của ZIP rồi thay riêng thư mục `/config/custom_components/tv_time_watch/` bằng thư mục cùng tên đã giải nén.
+2. Giữ nguyên `/config/tv_time_watch/`, `.storage` và mục tích hợp hiện tại. Kiểm tra cấu hình, khởi động lại Core rồi tải lại trang `/tv-time-watch`.
+3. Xác nhận phiên bản tích hợp là 1.3.1. Mở **Configure** để xem chu kỳ đọc TV (mặc định 20 giây). Chọn **Đọc lại từ TV** để kiểm tra kết nối.
+
+Để quay lui, chọn bản 1.3.0 trong HACS hoặc dùng ZIP HA và checksum của [v1.3.0](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.0), thay đúng thư mục mã và khởi động lại Core. Các bước nâng cấp TV bên dưới chỉ áp dụng cho bộ cũ.
+
+## Nâng bộ 1.2.0 → 1.3.0 và quay lui
 
 **Chỉ thực hiện khi đã duyệt thử có giám sát.** Không tự cài, bật TV, ghép hoặc cấu hình mạng. Kiểm thử thiết bị còn chờ. Dùng [kiểm tra gói và điều kiện máy](CLEAN-INSTALL.md#1-chuẩn-bị-và-kiểm-tra-tệp) trước khi thay đổi. Giữ đủ [bộ gốc v1.2.0](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.2.0) và kiểm tra SHA-256. Nếu nâng TV, phải thay đồng bộ IPK, monitor và hook.
 

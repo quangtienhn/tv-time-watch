@@ -1,18 +1,20 @@
-# TV Time Watch 1.3.0
+# TV Time Watch 1.3.1
 
-**Bản dành cho review.** Giữ kiến trúc 1.2.0: monitor tự đếm và thực thi trên LG khi HA mất kết nối. Có thể nâng tại chỗ từ bộ chính thức cùng định danh. Chưa nghiệm thu LG hoặc HAOS thật.
+**Chỉ cập nhật tích hợp Home Assistant.** Nếu TV đã chạy App và Monitor 1.3.0, hãy giữ nguyên cả hai. Không cần ghép nối lại hay chuyển đổi dữ liệu. TV tiếp tục tự tính giờ và áp dụng hạn mức khi HA mất kết nối.
 
-### Tải và cài đặt
+### Thay đổi so với v1.3.0
 
-1. Xác minh commit, `SHA256SUMS`, `release-manifest.json` và [định danh](IDENTIFIERS.md). Đọc [quy trình nâng và quay lui](UPDATE-INSTRUCTIONS.md) hoặc [cài mới](CLEAN-INSTALL.md).
-2. TV dùng IPK, monitor và hook cùng bộ 1.3.0. Không chạy `init` khi nâng tại chỗ. Trên HAOS giải nén `tv-time-watch-1.3.0.zip` dưới `/config`, giữ thư mục ghép riêng, khởi động lại Core. Trước khi cả hai phía hỗ trợ protocol 3, lệnh ghi bị chặn.
+- **Cập nhật trạng thái:** bảng điều khiển và các entity dùng chung một lịch đọc TV, kể cả khi đóng bảng. Mặc định 20 giây, có thể chọn 10–60 giây trong **Configure**.
+- **Khi mất kết nối:** đồng hồ dừng hiển thị số cũ khi dữ liệu quá hạn hoặc TV chưa sẵn sàng. Khi kết nối phục hồi, bảng tiếp tục đếm từ dữ liệu mới của TV. Lệnh ghi chưa được xác nhận sẽ không tự gửi lại.
+- **Đọc lại từ TV:** nút làm mới yêu cầu trạng thái trực tiếp từ TV, báo tiến trình và kết quả. Các yêu cầu đọc đồng thời dùng chung một lượt GET.
+- **Giao diện:** tăng tương phản đường viền ở chế độ sáng và tối, đưa nhóm điều khiển lên gần đồng hồ, điều chỉnh bố cục trên điện thoại và làm rõ mức cấp phút mặc định.
 
-### Thay đổi
+### Nâng cấp từ 1.3.0
 
-- Thêm nhanh ứng dụng hiện tại hoặc quét chủ động, chọn nhiều và lưu một lần. Hỗ trợ nhập ID. Loại launcher, helper và ứng dụng hệ thống theo ID và metadata. Dùng biểu tượng cục bộ.
-- Ngày thường/cuối tuần, giới hạn 0, giờ ngủ qua đêm, phiên mới sau khi nghỉ, thưởng chung cho cả hai hạn mức, đặt lại thưởng/ngày, xem tự do có giờ hết hạn và cảnh báo 10/2 phút. Xem [mặc định và cách dùng](README.md).
-- Màn hình PIN có giờ mở lại, tên ứng dụng và trạng thái ghép. Thêm ảnh nền riêng, điều hướng remote, yêu cầu PIN sau khóa. HA có 5 sensor, 3 binary sensor, 6 action quản trị và icon đóng gói cho hai chủ đề.
+Nếu HACS đang quản lý tích hợp, chọn bản **1.3.1** khi có thông báo. Để cập nhật thủ công:
 
-**Giới hạn:** việc hiện toast, đưa thẻ PIN lên trước, tự khởi động, tải khi quét/đổi ảnh và khả năng quay lại ứng dụng cần kiểm tra vật lý. Chưa hỗ trợ ngoại lệ HDMI vì chưa có tín hiệu nguồn tin cậy. Không suy ra nguồn từ ID ứng dụng.
+1. Tải [tv-time-watch-1.3.1.zip](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.3.1/tv-time-watch-1.3.1.zip) và đối chiếu [SHA256SUMS](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.3.1/SHA256SUMS).
+2. Giải nén, thay thư mục `/config/custom_components/tv_time_watch/`. Giữ nguyên `/config/tv_time_watch/`, `.storage` và mục tích hợp hiện có.
+3. Kiểm tra cấu hình, khởi động lại Home Assistant Core rồi tải lại trang `/tv-time-watch`.
 
-[Báo cáo kiểm thử](TEST-REPORT.md) · [Xử lý sự cố](TROUBLESHOOTING.md) · [Bảo mật](SECURITY.md) · [Bản trước v1.2.0](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.2.0)
+[Hướng dẫn nâng và quay lui](https://github.com/quangtienhn/tv-time-watch/blob/v1.3.1/UPDATE-INSTRUCTIONS.md) · [Bộ App và Monitor v1.3.0](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.0) · [Các thay đổi từ v1.3.0](https://github.com/quangtienhn/tv-time-watch/compare/v1.3.0...v1.3.1)

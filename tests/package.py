@@ -18,7 +18,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools'))
 import release as r
-from archives import APP, SRC, TV, portable_gzip, sha, sums
+from archives import APP, SRC, TV, archive, portable_gzip, read, sha, sums
 
 
 def unpack(data):
@@ -64,8 +64,10 @@ class Packages(unittest.TestCase):
             if disk != cls.assets:
                 raise AssertionError('Rebuild in a clean checkout before verifying')
             cls.assets = disk
-        cls.monitor = unpack(cls.assets[r.MONITOR])
-        cls.control, cls.palm = members(cls.assets[r.IPK])
+        cls.ipk, files = r.webos_reference()
+        cls.tar = archive(files)
+        cls.monitor = unpack(cls.tar)
+        cls.control, cls.palm = members(cls.ipk)
         with ZipFile(BytesIO(cls.assets[r.HA])) as z:
             assert z.testzip() is None and len(z.namelist()) == len(set(z.namelist()))
             assert all(stat.S_ISREG(i.external_attr >> 16) for i in z.infolist())
@@ -79,17 +81,28 @@ class Packages(unittest.TestCase):
 
     def test_distribution(self):
         self.assertEqual(self.assets, r.build(self.commit))
-        self.assertEqual(set(self.assets), {r.HA, r.IPK, r.MONITOR, 'check-clean-tv.cjs', *r.DOCS,
-                                          'release-manifest.json', 'SHA256SUMS'})
+        self.assertEqual(set(self.assets), {'tv-time-watch-1.3.1.zip', 'release-manifest.json', 'SHA256SUMS'})
         self.assertEqual(self.assets['SHA256SUMS'], sums({k:v for k,v in self.assets.items() if k!='SHA256SUMS'}))
         self.assertEqual(self.meta['commit'], self.commit)
-        self.assertEqual(self.meta['tag'], 'v1.3.0')
+        self.assertEqual(self.meta['tag'], 'v1.3.1')
+        self.assertEqual(self.meta['version'], '1.3.1')
+        self.assertEqual(self.meta['homeAssistant']['version'], '1.3.1')
         self.assertFalse(self.meta['cleanInstallRequired'])
-        self.assertEqual((self.meta['upgradeFrom'], self.meta['stateSchema'], self.meta['protocol']), ('1.2.0',2,3))
+        self.assertEqual((self.meta['upgradeFrom'], self.meta['stateSchema'], self.meta['protocol']), ('1.3.0',2,3))
+        self.assertEqual(self.meta['rollback'], r.REPO+'/releases/tag/v1.3.0')
         self.assertEqual(set(self.meta['assets']), self.assets.keys()-{'release-manifest.json','SHA256SUMS'})
         for name, info in self.meta['assets'].items():
             self.assertEqual(info, {'bytes':len(self.assets[name]), 'sha256':sha(self.assets[name]),
-                                    'url':r.DOWNLOAD+name, 'version':'1.3.0'})
+                                    'url':r.DOWNLOAD+name, 'version':'1.3.1'})
+
+    def test_unchanged_webos(self):
+        # The published v1.3.0 IPK and monitor are compatibility references only.
+        tv = self.meta['webOS']
+        self.assertEqual(tv['version'], '1.3.0')
+        self.assertEqual(tv['release'], r.REPO+'/releases/tag/v1.3.0')
+        self.assertIs(tv['updateRequired'], False)
+        self.assertEqual(sha(self.ipk), 'e5c20fedb2764742904edd70f1b97920d9bc1d793482a19b7190ea1d42f74624')
+        self.assertEqual(sha(self.tar), '1fc3e1e5e74e01a468bc0d5ebfeb900d8309e2f11151547612b73afed3e200e2')
 
     def test_ha_metadata(self):
         self.assertEqual(len(self.runtime), 22)
@@ -97,7 +110,7 @@ class Packages(unittest.TestCase):
         for name, data in self.runtime.items():
             self.assertEqual(data, (ROOT/name).read_bytes())
         m = json.loads(self.runtime[r.PREFIX+'manifest.json'])
-        self.assertEqual([m['domain'],m['version'],m['name']], ['tv_time_watch','1.3.0','TV Time Watch'])
+        self.assertEqual([m['domain'],m['version'],m['name']], ['tv_time_watch','1.3.1','TV Time Watch'])
         self.assertEqual(m['codeowners'], ['@quangtienhn'])
         self.assertEqual(m['dependencies'], ['frontend','http','panel_custom','brands'])
         self.assertTrue(m['config_flow'] and m['single_config_entry'] and not m['requirements'])
@@ -186,7 +199,7 @@ class Packages(unittest.TestCase):
                 path.parent.mkdir(parents=True,exist_ok=True)
                 path.write_bytes(content)
         probe = ('from custom_components.tv_time_watch import config_flow, const, client; '
-                  'assert (const.DOMAIN, const.PANEL, const.VERSION)==("tv_time_watch","tv-time-watch","1.3.0"); '
+                  'assert (const.DOMAIN, const.PANEL, const.VERSION)==("tv_time_watch","tv-time-watch","1.3.1"); '
                  'assert const.PORT == 17832 and const.PAIR_PORT == 17833')
         env = {**os.environ,'PYTHONPATH':os.pathsep.join([str(lab/'config'),os.environ.get('PYTHONPATH','')])}
         subprocess.run([sys.executable,'-B','-c',probe],cwd=lab/'config',check=True,env=env,timeout=90)
@@ -194,8 +207,13 @@ class Packages(unittest.TestCase):
                        cwd=lab,check=True,timeout=30)
 
     def test_documentation(self):
-        for doc in r.DOCS:
-            for target in re.findall(r'\]\(([^)]+)\)',self.assets[doc].decode()):
+        docs = read(ROOT, ('README.md', 'CLEAN-INSTALL.md', 'TROUBLESHOOTING.md', 'IDENTIFIERS.md', 'TEST-REPORT.md',
+                           'RELEASE-NOTES.md', 'UPDATE-INSTRUCTIONS.md', 'SECURITY.md', 'CHANGELOG.md', 'MIGRATION.md',
+                           'RELEASE-CHECKLIST.md'))
+        for name, data in docs.items():
+            if name in ('README.md', 'RELEASE-NOTES.md', 'UPDATE-INSTRUCTIONS.md', 'CHANGELOG.md', 'RELEASE-CHECKLIST.md'):
+                self.assertIn(r.VERSION.encode(), data, name)
+            for target in re.findall(r'\]\(([^)]+)\)',data.decode()):
                 if target.startswith(('https://','#')):
                     if target.startswith(r.DOWNLOAD):
                         self.assertIn(target.removeprefix(r.DOWNLOAD),self.assets)
