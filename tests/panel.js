@@ -5,6 +5,7 @@
   const root = panel.shadowRoot, field = id => root.getElementById(id);
   const result = document.querySelector("#result"), report = document.querySelector("#report");
   const initial = {
+    ha_tv:{power:"on",source:"binary_sensor.fixture_tv_power",updated_at:"2026-12-30T08:00:00+00:00",evidence:"configured_power_sensor",reason:null},
     protocol:3,capabilities:{appCatalog:1},session_limit_weekday_seconds:1800,session_limit_weekend_seconds:2400,
     daily_quota_weekday_seconds:3600,daily_quota_weekend_seconds:4200,session_gap_minutes:5,
     sleep_enabled:false,sleep_start:"21:00",sleep_end:"07:00",bonus_options:[5,10,15,20,30,45],parent_free:false,
@@ -91,6 +92,9 @@
     const a = luminance(fg), b = luminance(bg);
     return (Math.max(a,b) + .05) / (Math.min(a,b) + .05);
   }
+  // Closed <details> descendants can retain nonzero layout boxes. They are not
+  // painted or interactive; offsetHeight alone reports false overlap failures.
+  const visible = el => el.checkVisibility({checkVisibilityCSS:true});
   function layoutChecks(dark) {
     const mode = dark ? "Tối" : "Sáng";
     theme(dark);
@@ -101,11 +105,11 @@
     check(ratios.every((v,i) => v >= [3,3,4.5,4.5][i]),
       `${mode}: tương phản viền thẻ, viền ô, chú thích, nút ${ratios.map(x=>x.toFixed(2)).join(" / ")}`);
     const bounds = el => el.getBoundingClientRect();
-    for (const width of [320,360,390,430,560,600,768,850,851,1024,1440]) {
+    for (const width of [320,360,375,390,414,430,560,600,768,850,851,1024,1440]) {
       panel.style.width = width + "px";
-      const visible = [...root.querySelectorAll("button,input,select,section,strong,h2,label")].filter(el => el.offsetHeight);
-      const boxes = [...root.querySelectorAll("button,input,select")].filter(el => el.offsetHeight).map(bounds);
-      const inside = visible.every(el => bounds(el).left >= bounds(panel).left-1 && bounds(el).right <= bounds(panel).right+1 &&
+      const elements = [...root.querySelectorAll("button,input,select,section,strong,h1,h2,label,p,code,summary")].filter(visible);
+      const boxes = [...root.querySelectorAll("button,input,select")].filter(visible).map(bounds);
+      const inside = elements.every(el => bounds(el).left >= bounds(panel).left-1 && bounds(el).right <= bounds(panel).right+1 &&
         (el.tagName === "INPUT" || el.scrollWidth <= el.clientWidth + 1));
       const separate = boxes.every((a,i) => a.height>=43.9 && boxes.slice(i+1).every(b =>
         a.bottom<=b.top+1 || a.top>=b.bottom-1 || a.right<=b.left+1 || a.left>=b.right-1));
@@ -200,7 +204,7 @@
     check(!field("legacy").hidden && field("appEditor").hidden && field("save").disabled && field("notice").textContent.includes("1.3.0"), "Bộ theo dõi cũ chỉ đọc và báo cần nâng cấp");
     s={...initial}; await panel.load(true);
     await field("toggle").onclick();
-    check(!s.enabled && field("status").textContent === "Đã tắt", "Tạm tắt");
+    check(!s.enabled && field("status").textContent === "TV đang bật" && field("detail").textContent.includes("Quản lý đã tạm tắt"), "Tạm tắt quản lý không giả làm TV OFF");
     await field("toggle").onclick();
     await field("lock").onclick();
     check(s.enabled && s.locked && field("lock").hidden && field("new_session").disabled, "Bật và khóa thủ công");
@@ -291,7 +295,7 @@
     s.ready=false;s.degraded=true;s.foreground=null;s.selectable=false;s.tracking=false;
     await panel.tick(panel.nextRead+1);
     panel.tick(panel.sampleAt+3000);
-    check(field("status").textContent==="Đang bật" && !field("managed").textContent && field("session").textContent==="21:25" &&
+    check(field("status").textContent==="TV đang bật" && !field("managed").textContent && field("session").textContent==="21:25" &&
       field("foreground").textContent==="Chưa xác định" && !field("grant").disabled && field("scan").disabled && !field("detect").disabled,
       "WebOS chưa sẵn sàng: giữ mẫu chính sách, không đếm mù và chỉ khóa chức năng khám phá");
     s.ready=true;s.degraded=false;await panel.load();
@@ -385,6 +389,88 @@
     panel.hass={...demo,user:{id:"member",is_admin:false}};
     check(!field("pendingConfig").textContent && !panel.state,"Đổi tài khoản xóa cả pending config khỏi DOM");
     panel.hass=demo;
+    s={...initial};await panel.load(true);
+    check(field("status").textContent==="TV đang bật" && field("foregroundLabel").textContent==="Đang hiển thị trên TV" &&
+      field("foreground").textContent===s.foreground && !field("addCurrent").hidden,
+      "Nguồn power ON được chọn và foreground Monitor hợp lệ xác nhận app hiện tại");
+    s={...initial,foreground:"com.mbs.communityhome",selectable:false,tracking:true,degraded:true,
+      ha_tv:{...initial.ha_tv,power:"off"}};
+    await panel.load(true);
+    const offSnapshot=structuredClone(panel.state),offClock=field("session").textContent;
+    panel.tick(panel.sampleAt+4000);
+    check(field("status").textContent==="TV đã tắt" && field("status").dataset.mode!=="warn" &&
+      field("foreground").textContent==="TV đang tắt — không có ứng dụng đang chạy" && !field("foregroundId").textContent &&
+      field("lastForeground").textContent.includes("com.mbs.communityhome") && field("lastForeground").textContent.includes("Lần cuối"),
+      "OFF có app cũ: badge trung tính, app chỉ là chẩn đoán last-known, không hiển thị active");
+    check(field("addCurrent").hidden && field("addSave").hidden && field("detect").hidden && field("scan").disabled &&
+      field("detected").hidden && !field("managed").textContent,
+      "OFF không còn nút hay gợi ý khiến app cũ trông như đang chạy");
+    check(field("session").textContent===offClock && JSON.stringify(panel.state)===JSON.stringify(offSnapshot) &&
+      field("dailyUsed").textContent.includes("18:15"),
+      "OFF đóng băng nội suy hiển thị, không xóa hay sửa quota/usage/cache");
+    layoutChecks(false);layoutChecks(true);panel.style.width="";
+    s={...s,foreground:null,tracking:false};await panel.load(true);
+    check(field("status").textContent==="TV đã tắt" && field("foreground").textContent.includes("TV đang tắt") &&
+      !field("lastForeground").textContent,"OFF không có app cũ vẫn hiển thị bình thường");
+    const cached={online:false,stale:true,source:"cache",updated_at:"2026-12-30T08:00:00+00:00",revision:0,sync:"idle",pending:{}};
+    s={...initial,ha_cache:cached,ha_tv:{power:"unknown",source:null,updated_at:null,evidence:"unverified",reason:"not_configured"}};
+    await panel.load(true);
+    check(field("status").textContent==="Mất kết nối" && field("foregroundLabel").textContent.includes("lần cuối") &&
+      field("tracking").textContent.includes("Không phải trạng thái trực tiếp") && field("addCurrent").hidden &&
+      panel.state.foreground===initial.foreground,"Disconnected giữ app last-known nhưng không giả lập OFF hoặc app active");
+    s={...s,ha_tv:{...initial.ha_tv,power:"off"}};await panel.load();
+    check(field("status").textContent==="TV đã tắt" && field("status").dataset.mode!=="warn" &&
+      field("detail").textContent.includes("Monitor mất kết nối") && !field("save").disabled,
+      "OFF xác nhận độc lập với Monitor offline; cấu hình pending vẫn sửa được");
+    s={...initial};delete s.ha_tv;await panel.load(true);
+    check(field("status").textContent==="Chưa xác minh TV" && field("detail").textContent.includes("Quản lý đang bật") &&
+      field("foregroundLabel").textContent.includes("lần cuối") && field("tracking").textContent.includes("Không khẳng định") &&
+      field("addCurrent").hidden,"Không có nguồn: enabled/foreground không được dùng để khẳng định TV ON/OFF");
+    s={...s,enabled:false,ready:false,degraded:true,foreground:null,selectable:false,tracking:false};await panel.load();
+    check(field("status").textContent==="Chưa xác minh TV" && field("detail").textContent.includes("Quản lý đã tạm tắt") &&
+      field("foreground").textContent==="Chưa xác định","Disabled/degraded/no foreground vẫn unknown, không phải OFF");
+    s={...initial,ha_tv:{...initial.ha_tv,power:"off",evidence:"unverified",reason:"restored"}};await panel.load(true);
+    check(field("status").textContent==="Chưa xác minh TV" && field("addCurrent").hidden,
+      "OFF được restore hoặc không có bằng chứng hợp lệ không được coi là nguồn live");
+    s={...initial,ha_tv:{...initial.ha_tv,power:"off"}};await panel.load(true);
+    s={...initial,foreground:"org.example.new_player",selectable:true};await panel.load();
+    check(field("status").textContent==="TV đang bật" && field("foreground").textContent==="org.example.new_player" &&
+      field("foregroundLabel").textContent==="Đang hiển thị trên TV" && !field("addCurrent").hidden && !field("lastForeground").textContent,
+      "OFF → ON cùng version vẫn bỏ badge OFF và lấy app mới do Monitor xác nhận");
+    s={...initial,ha_cache:cached,ha_tv:{...initial.ha_tv,power:"off"}};await panel.load(true);
+    panel.disconnected("fixture HA timeout");
+    check(field("status").textContent==="Mất kết nối" && panel.state.ha_tv.power==="unknown" && field("addCurrent").hidden,
+      "Mất kết nối tới HA làm mất bằng chứng power cũ, không giữ OFF giả vô thời hạn");
+    s={...initial,ha_cache:cached,ha_tv:{...initial.ha_tv,power:"unknown",evidence:"unverified",reason:"restored"}};
+    panel.remove();document.querySelector("#view").append(panel);await settle();await panel.load(true);
+    check(field("status").textContent==="Mất kết nối" && field("foregroundLabel").textContent.includes("lần cuối") &&
+      !field("managed").textContent && field("addCurrent").hidden,"Panel restart không biến cache hoặc power restore thành app đang chạy");
+    for (const [name, state, badge, current] of [
+      ["ON", {...initial}, "TV đang bật", true],
+      ["OFF", {...initial,ha_tv:{...initial.ha_tv,power:"off"}}, "TV đã tắt", false],
+      ["Unknown", {...initial,ha_tv:{power:"unknown",source:null,updated_at:null,evidence:"unverified"}}, "Chưa xác minh TV", false],
+      ["Disconnected", {...initial,ha_cache:cached}, "Mất kết nối", false],
+      ["OFF + disconnected", {...initial,ha_cache:cached,ha_tv:{...initial.ha_tv,power:"off"}}, "TV đã tắt", false],
+      ["Management disabled", {...initial,enabled:false}, "TV đang bật", true],
+    ]) {
+      s=state;await panel.load(true);
+      const snapshot=JSON.stringify(panel.state);
+      check(field("status").textContent===badge && visible(field("addCurrent"))===current &&
+        field("foregroundLabel").textContent===(current ? "Đang hiển thị trên TV" : "Ứng dụng lần cuối ghi nhận") &&
+        field("detail").textContent.includes(state.enabled ? "Quản lý đang bật" : "Quản lý đã tạm tắt"),
+        `${name}: power, kết nối, quản lý và app vẫn độc lập trong ma trận responsive`);
+      for (const [manual, upload] of [[false,false],[true,false],[false,true],[true,true]]) {
+        field("manual").open=manual;field("uploadBox").open=upload;
+        check(["appId","addApp"].every(id=>visible(field(id))===manual) &&
+          ["photo","upload","removePhoto"].every(id=>visible(field(id))===upload) &&
+          ["saveApps","new","repeat","pin","save","grant","toggle"].every(id=>visible(field(id))),
+          `${name}: disclosure manual=${manual}, upload=${upload}; chỉ nội dung đóng bị loại khỏi hình học`);
+        layoutChecks(false);layoutChecks(true);
+      }
+      check(JSON.stringify(panel.state)===snapshot,`${name}: responsive và đổi theme không sửa snapshot/quota/usage`);
+    }
+    field("manual").open=field("uploadBox").open=false;
+    panel.style.width="";theme(false);
     s={...initial};await panel.load(true);
     panel.scrollTop = 0;
     document.querySelector("#view").scrollTop = 0;

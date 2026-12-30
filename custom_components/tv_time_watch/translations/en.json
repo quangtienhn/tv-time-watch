@@ -5,7 +5,7 @@
       "session_remaining_seconds": {"name":"Session remaining"},
       "remaining_seconds": {"name":"Today remaining"},
       "used_seconds_today": {"name":"Today used"},
-      "foreground": {"name":"Current app"},
+      "foreground": {"name":"Monitor-reported app"},
       "lock_reason": {"name":"Lock reason"}
     },
     "binary_sensor": {
@@ -65,9 +65,9 @@
   },
   "options": {"step": {"init": {
     "title": "TV Time Watch options",
-    "description": "Home Assistant reads TV status every 20 seconds by default, even with the panel closed. Hiding the shortcut keeps the TV limits and connection active.",
-    "data": {"show_in_sidebar": "Show TV Time Watch in the sidebar", "poll_interval": "TV status update interval (10–60 seconds)"}
-  }}},
+    "description": "Home Assistant polls the monitor every 20 seconds. The monitor has no TV power field. Optionally select a verified power-class binary_sensor for this TV (on=powered on, off=off); never use ping/connectivity or a timeout-derived state. Without this source the UI reports unverified power, not guessed ON/OFF. Select Stop using to clear the previous power source.",
+    "data": {"show_in_sidebar": "Show TV Time Watch in the sidebar", "poll_interval": "TV status update interval (10–60 seconds)", "power_entity": "Verified TV power sensor (optional)", "clear_power_sensor": "Stop using the selected power sensor"}
+  }}, "error": {"invalid_power_sensor": "Select an existing power-class binary_sensor verified for this TV, not connectivity/ping."}},
   "exceptions": {
     "missing_files": {"message": "No TV Time Watch connection. Select Reconfigure to pair with the TV."},
     "unsafe_files": {"message": "Check the permissions and file types in the TV Time Watch pairing folder."},

@@ -1,19 +1,19 @@
-# TV Time Watch 1.3.3
+# TV Time Watch 1.3.4
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="custom_components/tv_time_watch/brand/dark_logo.png">
   <img src="custom_components/tv_time_watch/brand/logo.png" alt="TV Time Watch" width="260">
 </picture>
 
-Phụ huynh chọn ứng dụng trên TV LG, đặt thời gian cho mỗi phiên và cho cả ngày. TV tự đếm và áp dụng giới hạn khi Home Assistant (HA) mất kết nối. Bảng quản trị HA hiển thị ứng dụng đang mở, cho phép khóa, mở khóa và cấp thêm phút.
+Phụ huynh chọn ứng dụng trên TV LG, đặt thời gian cho mỗi phiên và cho cả ngày. TV tự đếm và áp dụng giới hạn khi Home Assistant (HA) mất kết nối. Bảng quản trị HA hiển thị dữ liệu Monitor ghi nhận, cho phép khóa, mở khóa và cấp thêm phút.
 
-**Bản 1.3.3 chỉ cập nhật Home Assistant:** snapshot offline có timestamp/stale, cấu hình chờ theo từng field, phát hiện conflict và bảo vệ khi mất ACK. Snapshot đã xác nhận không bị thay bằng giá trị HA chưa đồng bộ; action/PIN/usage không được queue hoặc replay. Giữ bản sửa Screen Saver của 1.3.2. TV đang chạy App và Monitor 1.3.0 giữ nguyên bộ cài, PIN và ghép nối. Xem [hướng dẫn nâng tại chỗ](UPDATE-INSTRUCTIONS.md). Cài lần đầu hoặc chuyển từ `youtube_guard`? Xem [cài mới](CLEAN-INSTALL.md) và kiểm tra [định danh](IDENTIFIERS.md).
+**Bản 1.3.4 chỉ cập nhật Home Assistant:** tách nguồn TV, kết nối Monitor và bật/tắt quản lý. Monitor không cung cấp power state: mặc định báo **chưa xác minh TV**, chỉ ON/OFF từ cảm biến nguồn được chọn rõ trong Configure. App cũ chỉ là last-known, không phải app đang chạy. Giữ toàn bộ snapshot offline/pending/conflict/lost ACK của 1.3.3 và bản sửa Screen Saver của 1.3.2; không xóa quota/cache. Đã kiểm tra panel từ 320px ở hai theme, cả mục thu gọn mở/đóng. TV App và Monitor 1.3.0, PIN và ghép nối giữ nguyên. Xem [hướng dẫn nâng tại chỗ](UPDATE-INSTRUCTIONS.md). Cài lần đầu hoặc chuyển từ `youtube_guard`? Xem [cài mới](CLEAN-INSTALL.md) và kiểm tra [định danh](IDENTIFIERS.md).
 
-[Tích hợp HA 1.3.3](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.3) · [Bộ TV 1.3.0](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.0) · [Xử lý sự cố](TROUBLESHOOTING.md) · [Kiểm thử CI](https://github.com/quangtienhn/tv-time-watch/actions/workflows/check.yml). Đối chiếu `SHA256SUMS` của từng phiên bản trước khi cài.
+[Tích hợp HA 1.3.4](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.4) · [Bộ TV 1.3.0](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.0) · [Xử lý sự cố](TROUBLESHOOTING.md) · [Kiểm thử CI](https://github.com/quangtienhn/tv-time-watch/actions/workflows/check.yml). Đối chiếu `SHA256SUMS` của từng phiên bản trước khi cài.
 
 | Thành phần | Tệp tải | Vai trò |
 |---|---|---|
-| Home Assistant | [tv-time-watch-1.3.3.zip](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.3.3/tv-time-watch-1.3.3.zip) | Giải nén dưới `/config`, tạo `custom_components/tv_time_watch/` |
+| Home Assistant | [tv-time-watch-1.3.4.zip](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.3.4/tv-time-watch-1.3.4.zip) | Giải nén dưới `/config`, tạo `custom_components/tv_time_watch/` |
 | LG webOS | `com.local.tvtimewatch_1.3.0_all.ipk` | Màn hình PIN và quản trị tại TV |
 | Monitor | `tv-time-watch-monitor-1.3.0.tar.gz` | Theo dõi ứng dụng, lưu hạn mức, giao tiếp mTLS và mẫu khởi động |
 
@@ -21,12 +21,12 @@ Phụ huynh chọn ứng dụng trên TV LG, đặt thời gian cho mỗi phiên
 
 - Cần quyền quản trị HA và quyền quản trị hợp lệ trên TV có Homebrew. Bản này kiểm tra đúng webOS `10.3.2-33`, Node `16.20.2` và bố cục thư mục trong hướng dẫn. Mức tối thiểu khai báo cho HA Core là `2026.10.0`. Hỗ trợ một TV cho mỗi hệ thống HA.
 - Mỗi IPK đi cùng monitor và hook khởi động có hash tương ứng. Cài IPK không cài monitor. Phải có người lớn giám sát trong thời gian nâng cấp.
-- **Chưa nghiệm thu HA 1.3.3 trên HAOS production.** Kiểm thử dùng HA Core cô lập, TLS loopback và mô phỏng webOS. Evidence UI TV của candidate trước đây không thay thế nghiệm thu HAOS hoặc reboot/PIN thật; bản HA này không đóng gói hay triển khai thay đổi TV.
+- **Chưa nghiệm thu HA 1.3.4 trên HAOS production.** Kiểm thử dùng HA Core 2026.10.4/2026.12.3 cô lập, TLS loopback và mô phỏng webOS. Evidence UI TV không thay thế nghiệm thu HAOS hoặc reboot/PIN thật; bản HA này không đóng gói hay triển khai thay đổi TV.
 
 ## Sử dụng
 
-1. Sau khi ghép, vào **TV Time Watch** trên thanh bên hoặc `/tv-time-watch`. Tùy chọn **Configure** cho phép ẩn lối tắt. Chỉ quản trị viên dùng được bảng và API.
-2. Mở ứng dụng trên TV → **Phát hiện ngay** → **Thêm và lưu**. Panel kiểm tra lại đích trước khi ghi. Nếu đang sửa hoặc bị khóa, dùng **Thêm vào bản nháp**. **Quét ứng dụng trên TV** cho phép tìm và chọn nhiều, rồi **Thêm vào bản nháp → Lưu danh sách**. Có thể nhập ID ở mục thu gọn. Được đặt tên, tắt và bỏ từng dòng, tối đa 12 kể cả dòng tắt. Danh sách rỗng ngừng tính giờ ứng dụng; giờ ngủ vẫn có hiệu lực.
+1. Sau khi ghép, vào **TV Time Watch** trên thanh bên hoặc `/tv-time-watch`. **Configure** cho phép ẩn lối tắt và chọn cảm biến nguồn đã xác minh của đúng TV: `binary_sensor` với `device_class: power`, `on=bật`, `off=tắt`. Không dùng ping/kết nối, timeout hay suy đoán từ `media_player`. Không có nguồn, nguồn unknown/unavailable hoặc restored thì báo chưa xác minh. Có thể chọn **Ngừng dùng cảm biến nguồn đã chọn**. Chỉ quản trị viên dùng được bảng và API.
+2. Khi nguồn xác nhận ON và Monitor xác nhận app: **Phát hiện ngay → Thêm và lưu**. Panel kiểm tra lại đích trước khi ghi; nếu đang sửa hoặc bị khóa, dùng **Thêm vào bản nháp**. Chưa có nguồn power thì dùng **Quét ứng dụng trên TV** khi Monitor sẵn sàng, hoặc nhập ID ở mục thu gọn; không coi app last-known là đang chạy. Quét cho phép tìm/chọn nhiều rồi **Thêm vào bản nháp → Lưu danh sách**. Được đặt tên, tắt và bỏ từng dòng, tối đa 12 kể cả dòng tắt. Danh sách rỗng ngừng tính giờ ứng dụng; giờ ngủ vẫn có hiệu lực.
 3. Kiểm tra **30 phút/phiên, 70 phút/ngày, bước cấp 10 phút**, điều chỉnh và **Lưu cài đặt**. Mặc định chỉ chọn YouTube, quản lý tắt. Chọn **Bật quản lý** khi đã sẵn sàng. Hãy đối chiếu trạng thái sau mỗi thay đổi.
 4. Chỉ ứng dụng đang ở trước và được chọn mới tính giờ. Tạm dừng video trong ứng dụng vẫn tính giờ. Đổi ứng dụng không làm mới phiên. Chọn **Đọc lại từ TV** để lấy trạng thái ngay. Ngày mặc định đổi lúc 00:00 UTC+7.
 5. Đặt hạn mức riêng thứ Hai–Sáu và thứ Bảy–Chủ nhật. Giá trị 0 tắt giới hạn tương ứng. Thứ thay đổi lúc nửa đêm; tổng ngày chỉ làm mới vào giờ đã chọn. Nghỉ liên tục đủ 5 phút mặc định sẽ bắt đầu phiên mới nếu trạng thái TV đáng tin cậy. Đặt khoảng nghỉ 0 để tắt, hoặc 1–60 phút.
@@ -36,7 +36,7 @@ Phụ huynh chọn ứng dụng trên TV LG, đặt thời gian cho mỗi phiên
 
 ## Home Assistant
 
-Năm sensor: thời gian còn lại trong phiên và ngày, đã dùng hôm nay (giây), ID ứng dụng hiện tại và lý do khóa. Hạn mức vô hạn trả `unknown` cho thời gian còn lại. Ba binary sensor: khóa, xem tự do, đang tính giờ. Khi có snapshot hợp lệ và monitor offline, bảng/entity giữ **last-known**, kèm timestamp và trạng thái stale, không đếm tiếp như live. Không có snapshot hợp lệ thì dữ liệu vẫn unavailable. Bảng và entity dùng chung lịch đọc mỗi 20 giây, kể cả khi đóng bảng. Vào **Configure** để chọn chu kỳ 10–60 giây. ID hiện tại có thể được HA ghi lịch sử, xem [quyền riêng tư](SECURITY.md).
+Năm sensor: thời gian còn lại trong phiên và ngày, đã dùng hôm nay (giây), ID ứng dụng Monitor ghi nhận và lý do khóa. Hạn mức vô hạn trả `unknown` cho thời gian còn lại. Ba binary sensor: khóa, xem tự do, đang tính giờ. Khi Monitor offline hoặc nguồn đã chọn xác nhận OFF, entity app/đang tính giờ là **unavailable**; API/cache vẫn giữ app cuối để chẩn đoán, không xóa quota/usage. Snapshot chính sách hợp lệ giữ **last-known**, timestamp/stale, không đếm tiếp như live. Không có snapshot hợp lệ thì dữ liệu unavailable. Bảng và entity dùng chung lịch đọc mỗi 20 giây, kể cả khi đóng bảng; Configure chọn 10–60 giây. ID app có thể được HA ghi lịch sử, xem [quyền riêng tư](SECURITY.md).
 
 Ứng dụng hiện tại chưa xác định không làm mất snapshot chính sách hợp lệ. Khi Screen Saver làm webOS chưa sẵn sàng, bảng giữ số vừa đọc và không tự trừ thời gian; chỉ nội suy khi Monitor xác nhận đang tính giờ và đồng hồ tin cậy. Dữ liệu mất kết nối hoặc quá hạn không được hiển thị như live. Xem [giới hạn xác minh](RELEASE-NOTES.md).
 

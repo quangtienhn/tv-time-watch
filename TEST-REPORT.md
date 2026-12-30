@@ -1,4 +1,35 @@
-# TV Time Watch 1.3.3 · Regression hiện tại
+# TV Time Watch 1.3.4 · Regression hiện tại
+
+**30/12/2026 · Baseline `6825983bfa1dd4603eb02174f43928b14f187552` (v1.3.3), branch `fix/ha-tv-power-state-1.3.4`.** Full regression trước nâng version và lượt chạy lại trên metadata **HA 1.3.4 đều PASS**, gồm cả hai Core; log cuối giữ riêng trong `.test-data/ha-1.3.4/final/`. Không dùng kết quả lịch sử 1.3.3 bên dưới thay cho lượt chạy mới. Không triển khai production.
+
+| Nhóm | Kết quả chạy mới | Phạm vi |
+|---|---|---|
+| Node 24.21.0, toàn bộ `webos/test/*.test.cjs` | PASS 156; 0 fail/skip/todo | Policy/API/PIN/navigation/catalog/pairing/boot/recovery/supervisor/session lifecycle mô phỏng |
+| Flow/client/options/quyền, HA Core 2026.10.4 / 2026.12.3 | PASS 83 / 84 kiểm tra có nhãn | Config entry, metadata, options, reload/persistence, Brands |
+| `tests/tv_state.py`, mỗi Core | PASS 18 kiểm tra có nhãn | Nguồn chọn rõ, ON/OFF/unknown/unavailable/restored, options/subscription, no I/O, cache/quota, restart |
+| `ha_runtime.py`, mỗi Core | PASS 62 kiểm tra có nhãn | HTTP/mTLS thật trên loopback, quyền, service/entity/API, ảnh, reconnect/restart |
+| `polling.py`, mỗi Core | PASS 30 kiểm tra có nhãn | Coordinator, shared polling, expiry/timeout, foreground/readiness độc lập |
+| `offline.py`, mỗi Core | PASS 22 kiểm tra có nhãn | Durable cache, pending từng field, conflict, ACK/lost ACK/unknown outcome, restart/reconnect/no action replay |
+| `ha_pairing.py`, mỗi Core | PASS 24 kiểm tra có nhãn | Ghép lab, từ chối/hết hạn/mTLS, bảo toàn hồ sơ |
+| `tests/package.py --check`, mỗi Core | PASS 12 unittest | ZIP đúng 23 runtime file, import/cài sạch, metadata/hygiene, chỉ compatibility TV trong RAM |
+| `tests/candidate.py`, mỗi Core | PASS 1 suite tổng hợp | Reproducibility, hash/source/runtime/IPK/Monitor/hook inventory trong RAM, không xuất TV artifact |
+| Panel Chromium 158 | PASS 872 kiểm tra | Hai theme, 13 độ rộng, 6 trạng thái, 4 tổ hợp disclosure; đầy đủ suite chức năng, polling/offline/unknown/accessibility/contrast |
+| UI tích hợp Chromium 158 | PASS 66 kiểm tra | Fixture TV+HA 720p/1080p, D-pad, PIN sinh ngẫu nhiên, settings/pairing/reconnect/control |
+| Lock layout/remote Chromium 158 | PASS 30 tình huống | 2 độ phân giải × 5 reason × 3 message length (28/81/120); 3 nền/degraded, font 32/40/44px, không clip/overlap; focus 1→2→5→4→1 |
+| Static | PASS 51 lệnh | Ruff 0.17.8, syntax 25 Python/44 JS-CJS/4 shell, parse 2 workflow YAML |
+| Secret hygiene | PASS, 0 finding | Gitleaks 8.30.1 trên snapshot source công khai; không quét private live report hoặc dữ liệu gia đình |
+
+**Responsive 320px — test bug, không phải CSS bug:** `<details>` đóng vẫn có descendant `offsetHeight=44` nhưng `checkVisibility=false` và `::details-content` là `content-visibility:hidden`. Bài cũ tính các control không paint, báo `appId/addApp` chồng `saveApps`, `upload/removePhoto` chồng PIN. Sửa filter bằng visibility thật, giữ assertion hình học/overflow/≥44px và bổ sung kiểm tra control phải hiện khi mở. Không đổi CSS, không ẩn control hoặc giảm font. Đã đo **320/360/375/390/414/430/560/600/768/850/851/1024/1440px**, light/dark; ON/OFF/unknown/disconnected/OFF+disconnected/management disabled; manual/upload đóng/mở độc lập. Contrast light 3.51/4.15/6.39/6.63, dark 4.26/6.06/8.36/8.55, đạt ngưỡng 3:1 và 4.5:1.
+
+**Hai test bug khác trong lượt full regression đầu:** helper ảnh upload chưa tách `ha_tv` khi so với Monitor snapshot; giờ assert metadata bằng runtime rồi giữ so sánh toàn bộ ảnh/state. Test offline kỳ vọng `extra_state_attributes` trên entity unavailable, trong khi HA Core chỉ xuất extra attributes khi available; giờ yêu cầu foreground/tracking unavailable và đối chiếu app cuối đồng thời ở HTTP/cache/snapshot. Không bỏ assertion bảo toàn dữ liệu, không sửa logic power để tạo PASS. Lượt lock-layout thăm dò từng dùng sai chuỗi kỳ vọng cho daily_quota/recovery; sửa expectation khớp đúng source đã có rồi chạy lại đủ 30 tình huống.
+
+**Bảo toàn và môi trường:** 31 file TV runtime/UI/hook khớp từng byte với v1.3.3. Chỉ HA power metadata/UI/options và test/docs/release metadata; Monitor API/TV App/runtime/policy/enforcement không thay đổi. Python 3.14.8, hai Core trong môi trường riêng có sẵn, không cài dependency mới. Python network harness chặn endpoint ngoài loopback; Node fixture chỉ mô phỏng. Temp/cache/log/secret-scan export ở checkout, không ghi bytecode. Số kiểm tra có nhãn không được cộng thành số unittest giả.
+
+**Giới hạn chưa chạy, không đánh dấu PASS:** nghiệm thu TV/HAOS production, nguồn power sensor thật, PIN vật lý, cold reboot/standby/wake, daily reset qua nửa đêm, thử cập nhật/rollback trên thiết bị. Không kết nối TV/HAOS, deploy/reload/restart production, unlock/relock hoặc đổi PIN/pairing/quota/usage/session. User tự cập nhật sau release. Git merge/tag/ZIP/hash/download verification được xác minh riêng khi phát hành; không dùng bảng regression để khẳng định đã publish.
+
+---
+
+## Lịch sử · TV Time Watch 1.3.3
 
 **30/12/2026 · Chạy lại trên candidate được phục hồi tại baseline `e81b3a35a06f3938787e033bcc3ed4379765c387`, rồi chạy full regression sau nâng HA lên 1.3.3.** Không dùng kết quả lịch sử bên dưới thay cho lượt chạy này. Source commit và artifact sau merge được ghi trong release manifest; không triển khai production.
 

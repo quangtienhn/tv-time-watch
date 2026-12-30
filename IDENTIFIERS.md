@@ -1,4 +1,4 @@
-# TV Time Watch · Định danh HA 1.3.3 và webOS 1.3.0
+# TV Time Watch · Định danh HA 1.3.4 và webOS 1.3.0
 
 **Nếu đang dùng v1.2.0 chính thức, giữ tất cả giá trị bên phải**, chỉ thay phiên bản phần mềm. [Hướng dẫn nâng](UPDATE-INSTRUCTIONS.md). Bảng và phần bắt đầu lại bên dưới chỉ áp dụng khi chuyển từ YGuard.
 
@@ -9,7 +9,7 @@ Các giá trị ở cột **Gỡ hoặc lưu riêng** chỉ để nhận diện 
 | Tích hợp HA | `youtube_guard` | `tv_time_watch` | Thay domain, thư mục trong `custom_components`, unique ID, tên luồng cấu hình và định danh thiết bị. Tạo một Config Entry mới, kiểm tra lại tự động hóa và tùy chọn thanh bên. |
 | Cấu hình và cặp HA | `/config/youtube_guard/`, `youtube_guard:` | `/config/tv_time_watch/` | Ghép bằng UI, không nhập lại YAML, khóa, con trỏ `active` hay `pending` cũ. |
 | Bảng quản trị | `/youtube-guard`, `youtube-guard-panel` | `/tv-time-watch`, `tv-time-watch-panel` | Cập nhật dấu trang. Tên TV Time Watch, biểu tượng `mdi:television`. |
-| HTTP trong HA | `/api/youtube_guard`, `/youtube_guard_static/panel.js` | `/api/tv_time_watch`, `/tv_time_watch_static/panel.js?v=1.3.3` | `/apps`, `/wallpaper` và `/config` (intent HA-only) dưới API quản trị. |
+| HTTP trong HA | `/api/youtube_guard`, `/youtube_guard_static/panel.js` | `/api/tv_time_watch`, `/tv_time_watch_static/panel.js?v=1.3.4` | `/apps`, `/wallpaper` và `/config` (intent HA-only) dưới API quản trị. |
 | Ứng dụng LG | `com.local.youtubeguard` | `com.local.tvtimewatch` | ID ứng dụng và gói, nguồn CORS, thẻ được bảo vệ, đích mở màn hình PIN, thư mục ứng dụng và đối chiếu IPK cùng đổi. Phải gỡ thẻ cũ. |
 | Monitor | `/var/lib/webosbrew/yt-screen-guard` hoặc bản thử tại `/media/developer/yt-screen-guard` | `/var/lib/webosbrew/tv-time-watch` | `data/` nằm trong thư mục mới. Tạo PIN, cặp và chính sách mới. Không chép sổ thời gian, `STOP`, khóa tiến trình hoặc bản sao trạng thái sang. |
 | Mục khởi động | `70-yt-screen-guard` | `70-tv-time-watch` | Chỉ một mục trong `/var/lib/webosbrew/init.d/`. Kiểm tra manifest, chủ sở hữu, hash và quyền của app mới trước khi khởi động. |

@@ -59,6 +59,7 @@ async def exercise(bridge, requests):
                 assert response.status == status and response.headers["Cache-Control"] == "no-store"
                 data = await response.json()
                 data.pop("ha_cache", None)  # Metadata assertions live in offline.py.
+                data.pop("ha_tv", None)  # HA-only power evidence is verified in tests/tv_state.py.
                 return data
 
         async def due(*, natural=False):
@@ -159,11 +160,13 @@ async def exercise(bridge, requests):
         require(4.5 <= elapsed < 8 and len(requests) == before + 1 and not runtime.lock.locked()
                 and runtime.timer.when() == runtime.updated + 30,
                 "five-second socket timeout releases coordinator and keeps one next deadline")
-        require(runtime.data is None and sensor("tracking").attributes["last_known"] and
+        require(runtime.data is None and sensor("tracking").state == "unavailable" and
+                sensor("remaining_seconds").attributes["last_known"] and
                 (await get())["foreground"] == fresh["foreground"], "real TLS timeout marks retained data last-known and schedules retry")
         await bridge.send("offline")
         await due()
-        require(sensor("foreground").attributes["last_known"], "offline current app is explicitly last-known, not live")
+        require(sensor("foreground").state == "unavailable" and (await get())["foreground"] == fresh["foreground"],
+                "offline current app is unavailable; diagnostic snapshot retains the last app")
         await bridge.send("online")
         await due()
         require(runtime.data == fresh and sensor("foreground").state == fresh["foreground"], "automatic recovery")
@@ -172,7 +175,9 @@ async def exercise(bridge, requests):
         await due()
         require(4.5 <= hass.loop.time() - started < 8 and len(requests) == before + 1
                 and runtime.data is None and not runtime.lock.locked()
-                and all(hass.states.get(e.entity_id).attributes.get("last_known") for e in entities),
+                and all(hass.states.get(e.entity_id).attributes.get("last_known") for e in entities
+                        if not e.unique_id.endswith(("_foreground", "_tracking")))
+                and sensor("foreground").state == sensor("tracking").state == "unavailable",
                 "completed mTLS with a stalled HTTP response times out without retaining live entities")
         await bridge.send("online")
         await due()

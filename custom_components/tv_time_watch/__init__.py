@@ -20,11 +20,13 @@ from homeassistant.exceptions import (
     Unauthorized,
 )
 from homeassistant.helpers import device_registry
+from homeassistant.helpers.event import async_track_state_change_event
 
 from .cache import ConfigCache
 from .client import Client, PairingError, address, valid_command
 from .const import (
     CONF_POLL_INTERVAL,
+    CONF_POWER_ENTITY,
     CONF_SIDEBAR,
     DEFAULT_POLL_INTERVAL,
     DOMAIN,
@@ -33,6 +35,7 @@ from .const import (
     PANEL,
     VERSION,
 )
+from .entity import power_observation
 from .pairing import connect, offline_client
 from .wallpaper import MAX_BYTES, validate_image
 
@@ -58,6 +61,35 @@ class Runtime:
     scan: asyncio.Future | None = None
     uploading: bool = False
     cache: ConfigCache | None = None
+    hass: HomeAssistant | None = None
+    power_entity: str | None = None
+    power_unsubscribe: object | None = None
+
+    @property
+    def tv(self):
+        return power_observation(self.hass, self.power_entity)
+
+    def notify(self):
+        for listener in tuple(self.listeners):
+            listener()
+
+    def stop_power(self):
+        if self.power_unsubscribe:
+            self.power_unsubscribe()
+            self.power_unsubscribe = None
+
+    def watch_power(self, hass, routes, entity_id):
+        self.stop_power()
+        self.hass, self.power_entity = hass, entity_id
+
+        @callback
+        def update(_event):
+            if routes.active is self:
+                self.notify()  # No monitor request, policy mutation or polling deadline change.
+
+        if entity_id:
+            self.power_unsubscribe = async_track_state_change_event(hass, [entity_id], update)
+        self.notify()
 
     @property
     def snapshot(self):
@@ -67,7 +99,8 @@ class Runtime:
         snapshot = self.snapshot
         if snapshot is None:
             return 503, {"error": "offline"}
-        return 200, {**snapshot, **({"ha_cache": self.cache.metadata(self.data is not None)} if self.cache else {})}
+        return 200, {**snapshot, "ha_tv": self.tv,
+                     **({"ha_cache": self.cache.metadata(self.data is not None)} if self.cache else {})}
 
     def publish(self, hass, routes, data):
         if routes.active is not self:
@@ -75,8 +108,7 @@ class Runtime:
         self.data = data
         self.updated = hass.loop.time()
         self.schedule(hass, routes)
-        for listener in tuple(self.listeners):
-            listener()
+        self.notify()
 
     def schedule(self, hass, routes):
         """A single deadline for the entry, including when no dashboard is open."""
@@ -253,6 +285,8 @@ class TVTimeWatchView(HomeAssistantView):
                 # HA-only timing; never send these fields back to the monitor.
                 age = max(0, self.hass.loop.time() - runtime.updated) if runtime.data is not None else 0
                 data = {**data, "poll_interval": runtime.interval, "sample_age_ms": int(age * 1000)}
+            if code == 200:
+                data = {**data, "ha_tv": runtime.tv}
             return self.json(data, status_code=code, headers={"Cache-Control": "no-store"})
 
 
@@ -377,6 +411,8 @@ class WallpaperView(HomeAssistantView):
                 code, data = await runtime.exchange(self.hass, self.routes, state, raw)
                 if self.routes.active is not runtime:
                     raise web.HTTPNotFound
+                if code == 200:
+                    data = {**data, "ha_tv": runtime.tv}
                 return self.json(data, status_code=code, headers={"Cache-Control": "no-store"})
         except (TimeoutError, asyncio.IncompleteReadError):
             raise web.HTTPBadRequest from None
@@ -476,6 +512,8 @@ async def _options_changed(hass, entry):
         if runtime.interval != interval:
             runtime.interval = interval
             runtime.schedule(hass, routes)
+        if runtime.power_entity != entry.options.get(CONF_POWER_ENTITY):
+            runtime.watch_power(hass, routes, entry.options.get(CONF_POWER_ENTITY))
         _panel(hass, entry, runtime)
 
 
@@ -533,17 +571,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry[Runtime]) ->
     _register_device(hass, entry)
     _panel(hass, entry, runtime)
     entry.runtime_data = routes.active = runtime
+    runtime.watch_power(hass, routes, entry.options.get(CONF_POWER_ENTITY))
     if cache and client.latest:
         await cache.record(client.latest)
     runtime.publish(hass, routes, client.latest)
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except BaseException:
+        runtime.stop_power()
         routes.active = None
         runtime.timer.cancel()
         frontend.async_remove_panel(hass, PANEL)
         raise
     entry.async_on_unload(entry.add_update_listener(_options_changed))
+    entry.async_on_unload(runtime.stop_power)
     return True
 
 
@@ -560,6 +601,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry[Runtime]) -
         return False
     if hass.data.get(frontend.DATA_PANELS, {}).get(PANEL) is runtime.panel:
         frontend.async_remove_panel(hass, PANEL)
+    runtime.stop_power()
     # Each HTTPS connection closes in finally. Drain any in-flight operation
     # before HA discards runtime_data and runs the registered listener cleanup.
     async with runtime.lock:

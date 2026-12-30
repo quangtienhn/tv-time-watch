@@ -5,7 +5,7 @@
       "session_remaining_seconds": {"name":"Còn trong phiên"},
       "remaining_seconds": {"name":"Còn hôm nay"},
       "used_seconds_today": {"name":"Đã dùng hôm nay"},
-      "foreground": {"name":"Ứng dụng hiện tại"},
+      "foreground": {"name":"Ứng dụng Monitor ghi nhận"},
       "lock_reason": {"name":"Lý do khóa"}
     },
     "binary_sensor": {
@@ -65,9 +65,9 @@
   },
   "options": {"step": {"init": {
     "title": "Tùy chọn TV Time Watch",
-    "description": "Home Assistant đọc trạng thái TV mỗi 20 giây theo mặc định, kể cả khi đóng bảng. Ẩn lối tắt vẫn giữ kết nối và giới hạn trên TV.",
-    "data": {"show_in_sidebar": "Hiện TV Time Watch trên thanh bên", "poll_interval": "Chu kỳ đọc trạng thái TV (10–60 giây)"}
-  }}},
+    "description": "Home Assistant đọc Monitor mỗi 20 giây. Monitor không cung cấp nguồn TV. Tùy chọn chọn binary_sensor loại power đã xác minh đúng TV (on=bật, off=tắt); không dùng cảm biến ping/kết nối hay trạng thái tự suy từ timeout. Không có nguồn thì UI báo chưa xác minh TV, không đoán ON/OFF. Chọn Ngừng dùng để xóa lựa chọn nguồn cũ.",
+    "data": {"show_in_sidebar": "Hiện TV Time Watch trên thanh bên", "poll_interval": "Chu kỳ đọc trạng thái TV (10–60 giây)", "power_entity": "Cảm biến nguồn TV đã xác minh (tùy chọn)", "clear_power_sensor": "Ngừng dùng cảm biến nguồn đã chọn"}
+  }}, "error": {"invalid_power_sensor": "Chọn binary_sensor đang tồn tại với device_class power, đã xác minh là nguồn của đúng TV; không dùng kết nối/ping."}},
   "exceptions": {
     "missing_files": {"message": "Chưa có kết nối TV Time Watch. Chọn Cấu hình lại để ghép với TV."},
     "unsafe_files": {"message": "Kiểm tra quyền và loại tệp trong thư mục ghép cặp TV Time Watch."},
