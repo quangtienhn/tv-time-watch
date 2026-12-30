@@ -186,6 +186,15 @@ def connect(host, directory):
             raise PairingError("unsafe_files") from None
 
 
+def offline_client(host, directory):
+    """Load existing credentials without network access or changing pairing pointers."""
+    root = Path(directory)
+    with _LOCK:
+        if _profile(root, "pending"):
+            raise PairingError("pair_incomplete")
+        return client.Client(host, _profile(root, "active") or root)
+
+
 def finish(offer: Offer, directory) -> None:
     """Stage a complete generation, prove both keys, commit, then switch one pointer."""
     root = Path(directory)

@@ -148,6 +148,7 @@ async def exercise(bridge, tv_first):
                 if res.status != status:
                     raise AssertionError(f'HTTP {res.status} expected {status}')
                 value = await res.json()
+                value.pop('ha_cache', None)  # Public cache metadata is verified in offline.py.
                 if {'pin', 'salt', 'digest', 'access'} & value.keys():
                     raise AssertionError('sensitive field returned')
                 return value
@@ -274,7 +275,7 @@ async def exercise(bridge, tv_first):
             require(not s['session_used_seconds'] and s['remaining_seconds']==2400, 'start session over mTLS')
             await bridge.send('offline')
             await request(cmd(s, 'grant', 500), status=503)
-            require(all(hass.states.get(e.entity_id).state == 'unavailable' for e in entities), 'all entities unavailable offline')
+            require(all(hass.states.get(e.entity_id).attributes.get('last_known') for e in entities), 'all retained entities explicitly last-known offline')
             try:
                 await service('grant', {'minutes':1})
             except HomeAssistantError:
@@ -310,7 +311,8 @@ async def exercise(bridge, tv_first):
             s = await request(cmd(s, 'configure', {'enabled':False}))
             require(not s['enabled'] and s['extra_seconds'] == 60, 'disable preserves usage and grant')
             await bridge.send('timeout')
-            require((await request(status=503))['error'] == 'offline', 'real five-second TLS timeout')
+            require((await request())['version'] == s['version'] and entry.runtime_data.data is None,
+                    'real five-second TLS timeout returns marked last-known snapshot, not live data')
             await bridge.send('online')
             require((await request())['version'] == s['version'], 'online after timeout')
             require(await hass.config_entries.async_unload(entry.entry_id), 'unload after TLS operations')

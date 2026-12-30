@@ -1,5 +1,6 @@
 """One bounded HTTPS transaction per call. Only used on HA's executor."""
 
+import hashlib
 import http.client
 import json
 import os
@@ -265,6 +266,12 @@ class Client:
         self.context = _context(Path(directory))
         self.port = PAIR_PORT if pairing else PORT
         self.latest = None
+        try:
+            # Bind HA display cache/intents to the existing public trust identity.
+            self.binding = hashlib.sha256((Path(directory)/"ca.pem").read_bytes() +
+                                          (Path(directory)/"ha.pem").read_bytes()).hexdigest()
+        except FileNotFoundError:
+            self.binding = None  # Isolated tests may replace _context, never a real paired client.
 
     def apps(self):
         if self.port != PORT:

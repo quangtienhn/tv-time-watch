@@ -17,10 +17,22 @@
     message:"Đã đến giờ nghỉ. Hãy nhờ bố mẹ nhập mã để tiếp tục.", background:"mountains", show_remaining:true
   };
   let s = {...initial}, reads = 0, writes = 0, failure = 0, late, checks = 0;
-  let scans=0, sharedReads=0;
+  let scans=0, sharedReads=0,configs=0,lastConfig;
   const demo = {
     user: {id:"preview", is_admin:true}, themes:{darkMode:false},
     async callApi(method, name, command) {
+      if(name==="tv_time_watch/config" && method==="POST") {
+        if(command.revision!==s.ha_cache.revision || !command.changes)throw {status_code:409};
+        configs++;lastConfig=command;
+        const meta=structuredClone(s.ha_cache);
+        for(const [key,value] of Object.entries(command.changes)) {
+          const base=meta.pending[key]?.base ?? s[key];
+          if(value===base)delete meta.pending[key];else meta.pending[key]={base,value,phase:"queued"};
+        }
+        meta.revision++;meta.sync=Object.keys(meta.pending).length?"pending":"synced";
+        s={...s,ha_cache:meta};
+        return {...s};
+      }
       if(name==="tv_time_watch/apps" && method==="GET") {
         scans++;
         if(failure)throw {status_code:failure};
@@ -346,6 +358,33 @@
     await panel.tick(panel.nextRead+1);await panel.tick(panel.nextRead+1);
     check(!panel.offline && field("grant").disabled && writes===writesBefore+1 && !s.extra_seconds,
       "Kết nối lại chỉ đọc, không gửi lại lệnh cấp thêm và vẫn yêu cầu xác minh");
+    s={...initial,tracking:true,ha_cache:{online:false,stale:true,source:"cache",updated_at:"2026-12-30T06:00:00+00:00",revision:0,sync:"idle",pending:{}}};
+    await panel.load(true);
+    const frozen=field("session").textContent,offlineWrites=writes;
+    panel.tick(panel.sampleAt+4000);
+    check(panel.offline && field("status").textContent==="Mất kết nối" && field("sync").textContent.includes("Cập nhật lần cuối") &&
+      field("session").textContent===frozen && !field("save").disabled && !field("quota").disabled && field("grant").disabled && field("pin").disabled,
+      "Snapshot offline có thời điểm, không nội suy; vẫn sửa cấu hình nhưng khóa action/PIN");
+    edit("message","Lời nhắc lưu offline");await field("save").onclick();
+    check(configs===1 && Object.keys(lastConfig.changes).join()==="message" && s.message===initial.message &&
+      s.ha_cache.pending.message.value==="Lời nhắc lưu offline" && field("message").value==="Lời nhắc lưu offline" && writes===offlineWrites,
+      "Lưu offline chỉ field đã sửa, giữ snapshot TV riêng và không gửi action");
+    await field("toggle").onclick();await field("toggle").onclick();
+    check(!s.ha_cache.pending.enabled && s.enabled===true && field("toggle").textContent==="Tạm tắt",
+      "Bật/tắt cấu hình offline có thể hoàn tác pending mà không đổi snapshot");
+    s={...s,ha_cache:{...s.ha_cache,revision:s.ha_cache.revision+1,pending:{...s.ha_cache.pending,
+      message:{...s.ha_cache.pending.message,phase:"uncertain"}}}};await panel.load();
+    const beforeConfig=configs;await panel.load();
+    check(field("message").disabled && !field("quota").disabled && !field("save").disabled && configs===beforeConfig &&
+      field("pendingConfig").textContent.includes("không tự gửi lại") && field("pendingConfig").textContent.includes(initial.message) &&
+      [...field("pendingConfig").querySelectorAll("button")].every(b=>b.disabled),
+      "Unknown outcome chỉ khóa field liên quan, hiện TV/HA và không tự clear/replay hay cho resolve khi offline");
+    edit("quota","80");await field("save").onclick();
+    check(Object.keys(lastConfig.changes).join()==="daily_quota_weekday_seconds" && s.ha_cache.pending.message.phase==="uncertain" && writes===offlineWrites,
+      "Field độc lập vẫn lưu được khi field khác mất ACK");
+    panel.hass={...demo,user:{id:"member",is_admin:false}};
+    check(!field("pendingConfig").textContent && !panel.state,"Đổi tài khoản xóa cả pending config khỏi DOM");
+    panel.hass=demo;
     s={...initial};await panel.load(true);
     panel.scrollTop = 0;
     document.querySelector("#view").scrollTop = 0;

@@ -1,4 +1,6 @@
 .test-data/
+# Private historical live evidence: preserve locally, never publish household readings.
+/LIVE-DEBUG-OFFLINE-LOCK-REPORT.md
 .local/
 webos/data/
 webos/deployment/

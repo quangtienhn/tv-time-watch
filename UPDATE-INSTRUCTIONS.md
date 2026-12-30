@@ -1,14 +1,15 @@
 # Nâng TV Time Watch và quay lui
 
-## Home Assistant 1.3.0 hoặc 1.3.1 → 1.3.2
+## Home Assistant 1.3.0 / 1.3.1 / 1.3.2 → 1.3.3
 
 **Chỉ nâng tích hợp HA.** Giữ nguyên App, Monitor và hook 1.3.0 trên TV. Không cần ghép lại hay chuyển đổi dữ liệu.
 
-1. Nếu dùng HACS, chọn cập nhật lên 1.3.2 khi có thông báo. Nếu cài thủ công, tải `tv-time-watch-1.3.2.zip` và `SHA256SUMS` từ [v1.3.2](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.2), đối chiếu SHA-256 của ZIP rồi thay riêng thư mục `/config/custom_components/tv_time_watch/` bằng thư mục cùng tên đã giải nén.
+1. Khi bản phát hành đã được công bố, nếu dùng HACS, chọn cập nhật lên 1.3.3. Nếu cài thủ công, tải `tv-time-watch-1.3.3.zip` và `SHA256SUMS` từ [v1.3.3](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.3), đối chiếu SHA-256 của ZIP rồi thay riêng thư mục `/config/custom_components/tv_time_watch/` bằng thư mục cùng tên đã giải nén.
 2. Giữ nguyên `/config/tv_time_watch/`, `.storage` và mục tích hợp hiện tại. Kiểm tra cấu hình, khởi động lại Core rồi tải lại trang `/tv-time-watch`.
-3. Xác nhận phiên bản tích hợp là 1.3.2. Mở **Configure** để xem chu kỳ đọc TV (mặc định 20 giây). Chọn **Đọc lại từ TV** để kiểm tra kết nối. Khi app chưa xác định nhưng policy hợp lệ, hạn mức vẫn hiển thị; Screen Saver không làm số vừa đọc biến mất. Không nội suy nếu webOS chưa sẵn sàng hoặc đồng hồ chưa tin cậy.
+3. Xác nhận phiên bản tích hợp là 1.3.3. Mở **Configure** để xem chu kỳ đọc TV (mặc định 20 giây). Chọn **Đọc lại từ TV**. Khi offline, kiểm tra nhãn cached/stale và timestamp; số đó không phải dữ liệu live. Cấu hình đang chờ nằm riêng, chỉ trở thành trạng thái đã áp dụng sau xác nhận từ Monitor.
+4. Khi có conflict hoặc unknown outcome, đọc trạng thái mới và chọn rõ TV/HA/retry theo từng field. Không gửi lặp bonus/reset/unlock/new session/Parent Free/PIN để thử kết nối. Hãy xử lý pending trước khi dùng các action có tác động.
 
-Để quay lui, chọn bản 1.3.1 trong HACS hoặc dùng ZIP HA và checksum của [v1.3.1](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.1), thay đúng thư mục mã và khởi động lại Core. Không thay dữ liệu hoặc ghép lại; bản 1.3.1 có thể tái hiện lỗi idle cũ. Các bước nâng cấp TV bên dưới chỉ áp dụng cho bộ cũ, **không áp dụng khi cập nhật HA 1.3.2**.
+Để quay lui, chọn bản 1.3.2 trong HACS hoặc dùng ZIP HA và checksum của [v1.3.2](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.2), thay đúng thư mục mã và khởi động lại Core. Không xóa `.storage`, hồ sơ ghép hoặc dữ liệu TV. Bản 1.3.2 không đồng bộ intent offline; pending 1.3.3 còn lưu phải được đối chiếu lại khi quay về 1.3.3, không tự coi là đã hủy hoặc đã áp dụng. Các bước nâng cấp TV bên dưới chỉ áp dụng cho bộ cũ, **không áp dụng khi cập nhật HA 1.3.3**.
 
 ## Nâng bộ 1.2.0 → 1.3.0 và quay lui
 

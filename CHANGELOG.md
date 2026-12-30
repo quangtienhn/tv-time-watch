@@ -1,6 +1,13 @@
 # TV Time Watch · Lịch sử phát hành
 
-## [1.3.2](RELEASE-NOTES.md) · Idle Policy Readiness Fix
+## [1.3.3](RELEASE-NOTES.md) · Offline snapshot và đồng bộ cấu hình an toàn
+
+- Snapshot bền vững có timestamp/stale, tách biệt với cấu hình pending từng field; khởi động lại HA khi offline bằng hồ sơ ghép có sẵn.
+- GET mới trước sync, conflict rõ ràng; chỉ clear tự động khi ACK hợp lệ. Lost ACK hoặc interrupted write giữ unknown qua restart, không replay mù; action/PIN/usage không queue.
+- Giữ thay đổi lock-screen UX và test session lifecycle trong source candidate; cập nhật assertion UI theo heading mới. ZIP phát hành chỉ chứa HA, không phát hành hoặc triển khai TV App/Monitor.
+- HA 1.3.3 giữ protocol 3, schema 2, cổng, định danh và dữ liệu TV. Nghiệm thu HAOS production, PIN thật và reboot thật không được thực hiện trong lượt phát hành này.
+
+## [1.3.2](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.2) · Idle Policy Readiness Fix
 
 - Policy hợp lệ không còn bị bỏ chỉ vì `foreground=null`, `ready=false` hoặc `degraded=true`. Trạng thái app tách khỏi Overview/entity.
 - Screen Saver giữ số Monitor vừa xác nhận, chỉ nội suy khi giờ tin cậy và Monitor đang tính. Refresh/quét có readiness riêng; offline và dữ liệu quá hạn vẫn dừng hiển thị live, không tự gửi lại lệnh ghi.
