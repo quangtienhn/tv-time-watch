@@ -1,4 +1,10 @@
-# TV Time Watch 1.3.4
+# TV Time Watch 1.3.5
+
+**Để nhận cả hai bản sửa, nâng tích hợp HA và Monitor trên TV.** Giữ App chính thức 1.3.0. Gói HA không cài Monitor hoặc thay đổi dữ liệu TV.
+
+[Bản phát hành 1.3.5](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.5) · [Manifest](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.3.5/release-manifest.json) · [SHA256SUMS](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.3.5/SHA256SUMS) · [Nâng cấp và quay lui](REST-AND-CONNECTIVITY-1.3.5.md)
+
+Khi hết phiên, Monitor lưu mốc nghỉ để kiểm tra lại sau khi kết nối phục hồi. Nghỉ `0` tắt tự làm mới phiên. Bảng HA hiển thị riêng tình trạng kết nối Monitor, nguồn TV và trạng thái quản lý.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="custom_components/tv_time_watch/brand/dark_logo.png">
@@ -7,21 +13,22 @@
 
 Phụ huynh chọn ứng dụng trên TV LG, đặt thời gian cho mỗi phiên và cho cả ngày. TV tự đếm và áp dụng giới hạn khi Home Assistant (HA) mất kết nối. Bảng quản trị HA hiển thị dữ liệu Monitor ghi nhận, cho phép khóa, mở khóa và cấp thêm phút.
 
-**Bản 1.3.4 chỉ cập nhật Home Assistant:** tách nguồn TV, kết nối Monitor và bật/tắt quản lý. Monitor không cung cấp power state: mặc định báo **chưa xác minh TV**, chỉ ON/OFF từ cảm biến nguồn được chọn rõ trong Configure. App cũ chỉ là last-known, không phải app đang chạy. Giữ toàn bộ snapshot offline/pending/conflict/lost ACK của 1.3.3 và bản sửa Screen Saver của 1.3.2; không xóa quota/cache. Đã kiểm tra panel từ 320px ở hai theme, cả mục thu gọn mở/đóng. TV App và Monitor 1.3.0, PIN và ghép nối giữ nguyên. Xem [hướng dẫn nâng tại chỗ](UPDATE-INSTRUCTIONS.md). Cài lần đầu hoặc chuyển từ `youtube_guard`? Xem [cài mới](CLEAN-INSTALL.md) và kiểm tra [định danh](IDENTIFIERS.md).
+Chỉ xác nhận bật/tắt từ cảm biến nguồn đã chọn trong Configure. Khi mất kết nối, HA giữ cấu hình và lần ghi nhận gần nhất. Xem [hướng dẫn nâng tại chỗ](UPDATE-INSTRUCTIONS.md). Cài lần đầu hoặc chuyển từ `youtube_guard`? Đọc [quy trình cài bộ gốc](CLEAN-INSTALL.md), kiểm tra [định danh](IDENTIFIERS.md) và xem hướng dẫn nâng 1.3.5 ở trên.
 
-[Tích hợp HA 1.3.4](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.4) · [Bộ TV 1.3.0](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.0) · [Xử lý sự cố](TROUBLESHOOTING.md) · [Kiểm thử CI](https://github.com/quangtienhn/tv-time-watch/actions/workflows/check.yml). Đối chiếu `SHA256SUMS` của từng phiên bản trước khi cài.
+[Xử lý sự cố](TROUBLESHOOTING.md) · [Kiểm thử CI](https://github.com/quangtienhn/tv-time-watch/actions/workflows/check.yml). Đối chiếu `SHA256SUMS` của từng phiên bản trước khi cài.
 
 | Thành phần | Tệp tải | Vai trò |
 |---|---|---|
-| Home Assistant | [tv-time-watch-1.3.4.zip](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.3.4/tv-time-watch-1.3.4.zip) | Giải nén dưới `/config`, tạo `custom_components/tv_time_watch/` |
-| LG webOS | `com.local.tvtimewatch_1.3.0_all.ipk` | Màn hình PIN và quản trị tại TV |
-| Monitor | `tv-time-watch-monitor-1.3.0.tar.gz` | Theo dõi ứng dụng, lưu hạn mức, giao tiếp mTLS và mẫu khởi động |
+| Home Assistant | [tv-time-watch-1.3.5.zip](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.3.5/tv-time-watch-1.3.5.zip) | Thay riêng `/config/custom_components/tv_time_watch/` |
+| LG webOS | [App 1.3.0](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.0) | Giữ nguyên IPK chính thức đã cài |
+| Monitor | [tv-time-watch-monitor-1.3.5.tar.gz](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.3.5/tv-time-watch-monitor-1.3.5.tar.gz) | Theo dõi ứng dụng, lưu hạn mức và mốc nghỉ |
+| Khởi động Monitor | [70-tv-time-watch.example](https://github.com/quangtienhn/tv-time-watch/releases/download/v1.3.5/70-tv-time-watch.example) | Thay cùng Monitor 1.3.5 để khớp checksum |
 
 ## Trước khi cài
 
 - Cần quyền quản trị HA và quyền quản trị hợp lệ trên TV có Homebrew. Bản này kiểm tra đúng webOS `10.3.2-33`, Node `16.20.2` và bố cục thư mục trong hướng dẫn. Mức tối thiểu khai báo cho HA Core là `2026.10.0`. Hỗ trợ một TV cho mỗi hệ thống HA.
 - Mỗi IPK đi cùng monitor và hook khởi động có hash tương ứng. Cài IPK không cài monitor. Phải có người lớn giám sát trong thời gian nâng cấp.
-- **Chưa nghiệm thu HA 1.3.4 trên HAOS production.** Kiểm thử dùng HA Core 2026.10.4/2026.12.3 cô lập, TLS loopback và mô phỏng webOS. Evidence UI TV không thay thế nghiệm thu HAOS hoặc reboot/PIN thật; bản HA này không đóng gói hay triển khai thay đổi TV.
+- **Chưa nghiệm thu production.** [Kiểm thử](TEST-REPORT.md) dùng HA Core 2026.10.4/2026.12.3 cô lập, TLS loopback và mô phỏng webOS. Người dùng tự triển khai và kiểm tra trên thiết bị.
 
 ## Sử dụng
 

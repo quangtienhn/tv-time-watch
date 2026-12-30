@@ -19,13 +19,14 @@ test("reproduce next-day startup: daily reset is not a new session after an unob
   assert.equal(s.session_used_seconds,60);assert.equal(s.lock_reason,"session_limit");
   assert.deepEqual(s.apps,a.status().apps);
 });
-for(const [name,row,resets] of [["standby",{source:"gap",standby:true},true],["Home",fg(HOME),true],
+for(const [name,row,resets] of [["standby",{source:"gap",standby:true},false],["Home",fg(HOME),true],
   ["Screen Saver/unknown",{source:"gap"},false],["scheduler gap",{source:"gap",skipInterval:true},false],
   ["managed app",fg(YT),false]])test(`session gap: ${name}`,()=>{
   const a=exhausted();a.step(60000,row);a.step(359999);
   assert.equal(a.status().session_used_seconds,60);a.step(360000);
   assert.equal(a.status().session_used_seconds,resets?0:60);
   assert.equal(a.status().used_seconds_today,60);
+  if(name==="standby") {a.step(361000,shot(HOME,false));assert.equal(a.status().session_used_seconds,0);}
 });
 test("short standby, Monitor restart, HA restart and app switching cannot invent a break",()=>{
   const a=exhausted();a.step(60000,{source:"gap",standby:true});a.step(100000,shot());

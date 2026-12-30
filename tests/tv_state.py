@@ -1,6 +1,7 @@
 """HA-only TV power provenance, observations, options and durable-cache restart."""
 import asyncio
 import json
+import ssl
 from contextlib import AsyncExitStack
 from copy import deepcopy
 from types import SimpleNamespace
@@ -48,6 +49,8 @@ class Client:
     def request(self, command=None):
         assert command is None, "power observations must never send a monitor write"
         self.lab.reads += 1
+        if getattr(self.lab, "error", None):
+            raise self.lab.error
         if not self.lab.online:
             raise ConnectionRefusedError
         self.latest = deepcopy(self.lab.state)
@@ -106,6 +109,8 @@ async def main():
 
                 if cycle:
                     restored = await read()
+                    check(restored["ha_monitor"]["state"] == "disconnected",
+                          "restart never restores successful Monitor connectivity from durable cache")
                     check(restored["ha_tv"]["power"] == "unknown" and restored["ha_tv"]["reason"] == "restored"
                           and restored["ha_cache"]["stale"] and entity("foreground").state == "unavailable",
                           "HA restart: cached app and restored OFF cannot become live power or a running app")
@@ -127,13 +132,26 @@ async def main():
                     continue
 
                 first = await read()
+                check(first["ha_monitor"]["state"] == "connected" and first["ha_tv"]["power"] == "unknown",
+                      "validated Monitor GET is connected without a power sensor")
+                stamp, reads = first["ha_monitor"]["checked_at"], lab.reads
+                shared = await read(automatic=True)
+                check(shared["ha_monitor"]["checked_at"] == stamp and lab.reads == reads,
+                      "shared coordinator sample never invents a new network-check timestamp")
+                runtime.checked -= runtime.connection_lifetime + 1
+                expired = await read(automatic=True)
+                check(expired["ha_monitor"]["state"] == "unknown" and expired["ha_cache"]["stale"]
+                      and expired["ha_monitor"]["checked_at"] == stamp and lab.reads == reads,
+                      "expired successful sample is unverified, not current connectivity or a new GET")
+                await read()
                 check(first["ha_tv"]["power"] == "unknown" and first["ha_tv"]["reason"] == "not_configured"
                       and not entity("foreground").attributes["foreground_current"],
                       "no source: enabled, ready, tracking and foreground never prove TV ON or OFF")
                 for attrs in ({"ready": False, "degraded": True, "tracking": False, "foreground": None, "selectable": False},
                               {"enabled": False}, {"foreground": None, "selectable": False}):
                     lab.state = _status({**snapshot(), **attrs})
-                    assert (await read())["ha_tv"]["power"] == "unknown"
+                    observation = await read()
+                    assert observation["ha_tv"]["power"] == "unknown" and observation["ha_monitor"]["state"] == "connected"
                 check(True, "degraded, no foreground and disabled management cannot fabricate OFF")
                 lab.state = snapshot()
                 await read()
@@ -163,6 +181,17 @@ async def main():
                       "OFF with old app: hide active foreground/counting projections without deleting snapshot or I/O")
                 check(all(off[k] == v for k, v in saved_usage.items()) and entity("remaining_seconds").state != "unavailable",
                       "power-only changes preserve quota, session/day usage, bonus, version and policy projections")
+                check(off["ha_monitor"]["state"] == "connected" and off["ha_tv"]["power"] == "off",
+                      "Monitor reachable plus power OFF stays connected, not a combined boolean")
+                for error, reason in ((TimeoutError(), "timeout"), (ssl.SSLError(), "tls_error"),
+                                      (ValueError(), "invalid_response")):
+                    lab.error = error
+                    failure = await read()
+                    check(failure["ha_monitor"]["reason"] == reason and failure["ha_monitor"]["state"] != "connected"
+                          and failure["ha_tv"]["power"] == "off" and failure["ha_cache"]["stale"],
+                          "failed API evidence is explicit and independent of power: " + reason)
+                lab.error = None
+                check((await read())["ha_monitor"]["state"] == "connected", "fresh GET reconnects after transport/TLS/validation failures")
                 lab.state = _status({**snapshot(), "foreground": None, "selectable": False, "tracking": False})
                 empty = await read()
                 check(empty["ha_tv"]["power"] == "off" and empty["foreground"] is None,
@@ -176,6 +205,7 @@ async def main():
                 lab.online = False
                 disconnected = await read()
                 check(not disconnected["ha_cache"]["online"] and disconnected["ha_tv"]["power"] == "on"
+                      and disconnected["ha_monitor"]["state"] == "disconnected"
                       and entity("foreground").state == "unavailable" and disconnected["foreground"] == "org.example.new_player",
                       "monitor timeout is disconnected, not OFF; last app survives only as diagnostic data")
                 for state, attributes in (("unavailable", {}), ("unknown", {}), ("off", {"restored": True})):
@@ -190,7 +220,8 @@ async def main():
                                              "value": {CONF_POWER_ENTITY: POWER}}),
                       "HA power metadata is neither trusted from monitor payload nor queued/sent as configuration")
                 disk = json.loads((folder / ".storage" / f"{DOMAIN}.{entry_id}.cache").read_text(encoding="utf-8"))
-                check("ha_tv" not in json.dumps(disk), "durable cache never contains replayable TV power evidence")
+                check("ha_tv" not in json.dumps(disk) and "ha_monitor" not in json.dumps(disk),
+                      "durable cache never contains replayable power or connectivity evidence")
                 assert await hass.config_entries.async_unload(entry_id)
                 check(runtime.power_unsubscribe is None, "unload removes the power state subscription")
     print("PASS", len(checks))

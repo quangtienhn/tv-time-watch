@@ -309,6 +309,7 @@ function watch({db, clock, log, alive, exit, makeBus = luna, health = () => {}, 
     return {...values, foreground, selectable:eligible(foreground), detected:[...detected].reverse(),
       ...(foreground && foregroundName?.id===foreground ? {foreground_name:foregroundName.name}:{}),
       last_app:s.locked?lastApp||null:null,notice:engine.notice(),
+      session_rest:s.recovery?undefined:engine.restStatus(),
       ready: !stopping && h.ready, tracking: h.watching, calendar: !!engine.trusted(),
       degraded: h.degraded || !!s.recovery || !h.ready || stopping, recovered: !!recovered};
   }

@@ -168,7 +168,8 @@ const layout = `<style>
 </div></header>
 <main lang="vi">
   <section class="card summary wide" aria-labelledby="overview">
-    <div><h2 id="overview">Tổng quan</h2><div id="status" role="status">Đang kết nối…</div><p id="detail"></p>
+    <div><h2 id="overview">Tổng quan</h2><p id="connection" role="status">Chưa xác minh kết nối Monitor</p>
+      <p id="connectionAge"></p><p id="monitorHealth"></p><div id="status" role="status">Đang kết nối…</div><p id="detail"></p>
       <p id="powerSource"></p><p id="sync" role="status"></p>
       <div id="pendingConfig" role="group" aria-label="Cấu hình chờ đồng bộ"></div>
       <p id="freePill" hidden></p><p id="notice"></p></div>
@@ -231,6 +232,7 @@ const layout = `<style>
       ${minutes("limit", "Phiên · thứ Hai–Sáu",0)}${minutes("quota", "Ngày · thứ Hai–Sáu",0)}
       ${minutes("weekLimit", "Phiên · cuối tuần",0)}${minutes("weekQuota", "Ngày · cuối tuần",0)}
       ${minutes("gap", "Nghỉ trước phiên mới (0: tắt)",0,60)}
+      <p id="restInfo" class="wide">0: tắt tự làm mới phiên. Nghỉ dương do Monitor thực thi, không phải timer của HA.</p>
       <label>Giờ ngủ<select id="sleep"><option value="off">Tắt</option><option value="on">Bật</option></select></label>
       <label>Bắt đầu ngủ<input id="sleepStart" type="time" required></label><label>Mở lại<input id="sleepEnd" type="time" required></label>
       <label class="wide">Mức cấp nhanh (tối đa 8, cách nhau bằng dấu phẩy)<input id="options" maxlength="48" required></label>
@@ -423,7 +425,8 @@ class TVTimeWatchPanel extends HTMLElement {
     this.$("detected").replaceChildren();
     this.suggestions = null;
     this.$("appEditor").hidden = this.$("legacy").hidden = true;
-    for (const id of ["foreground", "foregroundId", "foregroundLabel", "lastForeground", "powerSource", "tracking", "appCount", "managed", "notice", "freePill", "quick", "sync", "pendingConfig"]) this.$(id).textContent = "";
+    for (const id of ["foreground", "foregroundId", "foregroundLabel", "lastForeground", "powerSource", "connection", "connectionAge", "monitorHealth", "restInfo", "tracking", "appCount", "managed", "notice", "freePill", "quick", "sync", "pendingConfig"]) this.$(id).textContent = "";
+    this.$("connection").dataset.state="unknown";
     this.$("freePill").hidden=true;
     for (const el of this.shadowRoot.querySelectorAll("input,select")) el.value = "";
     this.status("Đang kết nối…", "", "");
@@ -597,7 +600,7 @@ class TVTimeWatchPanel extends HTMLElement {
     const current = s.apps.find(a => a.id === id);
     const title=current?.name || s.foreground_name || this.catalog?.items.find(a=>a.id===id)?.title;
     const power=tvPower(s), recorded=usable(s) && !!id;
-    const active=recorded && !this.offline && appKnown(s) && power==="on";
+    const active=recorded && !this.offline && this.connectivity()==="connected" && appKnown(s) && power==="on";
     $("foregroundLabel").textContent=active ? "Đang hiển thị trên TV" : recorded ? "Ứng dụng lần cuối ghi nhận" : "Ứng dụng Monitor ghi nhận";
     $("foreground").textContent=power==="off" ? "TV đang tắt — không có ứng dụng đang chạy" : recorded ? title || id : "Chưa xác định";
     $("foregroundId").textContent=power!=="off" && recorded && title && title!==id ? id : "";
@@ -633,22 +636,46 @@ class TVTimeWatchPanel extends HTMLElement {
     el.dataset.mode = mode;
     this.$("detail").textContent = detail;
   }
-  overview() {
+  connectivity(now=performance.now()) {
+    const m=this.state?.ha_monitor;
+    if(!m || !["connected","disconnected","unavailable","unknown"].includes(m.state))return "unknown";
+    if(m.state!=="connected")return m.state;
+    return Number.isFinite(Date.parse(m.checked_at)) && Number.isFinite(m.age_ms) && m.age_ms>=0 &&
+      m.valid_for_ms>=10000 && m.valid_for_ms<=60000 &&
+      m.age_ms+Math.max(0,now-(this.monitorReceivedAt??now))<m.valid_for_ms ? "connected" : "unknown";
+  }
+  overview(now=performance.now()) {
     const s=this.state;if(!s)return;
+    const connection=this.connectivity(now),m=s.ha_monitor,live=connection==="connected" && !this.offline;
+    this.$("connection").textContent={connected:"Đã kết nối Monitor",disconnected:"Monitor mất kết nối",
+      unavailable:"Monitor API không khả dụng",unknown:"Chưa xác minh kết nối Monitor"}[connection];
+    this.$("connection").dataset.state=connection;
+    this.$("connectionAge").textContent=m?.checked_at ? `Lần kiểm tra mạng: ${new Date(m.checked_at).toLocaleString("vi-VN")}. `+
+      (connection==="connected"?"Kết quả gần nhất còn hạn; không phải kết nối liên tục.":"Không dùng phản hồi thành công cũ để khẳng định kết nối hiện tại.") :
+      "Chưa có bằng chứng mạng hiện tại; HTTP/cache của HA không xác nhận Monitor đang kết nối.";
+    this.$("monitorHealth").textContent=(live?"Monitor":"Monitor lần cuối ghi nhận")+
+      `: ${s.ready?"sẵn sàng":"chưa sẵn sàng"} · ${s.degraded?"suy giảm":"không báo suy giảm"} · ${s.tracking?"có cờ tính giờ":"không tính giờ"}`;
+    const rest=s.session_rest,blockers={calendar:"giờ chưa xác minh",management_disabled:"quản lý tắt",manual:"khóa thủ công",
+      daily_quota:"hết quota ngày",sleep:"giờ ngủ",parent_free:"xem tự do",observation:"chưa đủ quan sát/ACK"};
+    this.$("restInfo").textContent=!s.session_gap_minutes ? "0: tắt tự làm mới phiên, không phải nghỉ 0 phút rồi mở khóa." :
+      rest ? (live?"Monitor: ":"Monitor lần cuối: ")+(rest.state==="resting"?`đang nghỉ, mẫu còn ${fmt(rest.remaining_seconds)}.`:
+        rest.state==="waiting"?"nghỉ đã hết, đang chờ đủ điều kiện.":"chưa có khoảng nghỉ đang chờ.")+
+        (rest.blocked_by.length?" Chặn bởi: "+rest.blocked_by.map(k=>blockers[k]).join(", ")+".":"") :
+        "Monitor cũ chưa có chẩn đoán rest. Cần cập nhật riêng Monitor để nhận bản sửa lifecycle; ZIP HA không tự sửa TV.";
     const power=tvPower(s),source=s.ha_tv?.source;
-    this.$("powerSource").textContent=power!=="unknown" ? `Nguồn TV: ${source} · ${new Date(s.ha_tv.updated_at).toLocaleString("vi-VN")}` :
+    this.$("powerSource").textContent=power!=="unknown" ? `Nguồn TV: ${power==="on"?"Bật":"Tắt"} · ${source} · ${new Date(s.ha_tv.updated_at).toLocaleString("vi-VN")}` :
       source ? `Nguồn TV chưa xác minh: ${source}. Không suy ra ON/OFF từ kết nối Monitor.` :
         "Monitor không cung cấp nguồn TV. Chọn cảm biến power đã xác minh trong Configure; hiện không xác định ON/OFF.";
     const policy=!s.enabled ? "Quản lý đã tạm tắt" : s.locked ? "Quản lý đang khóa" : "Quản lý đang bật";
     const reason={sleep:`Giờ ngủ đến ${s.sleep_end}`,session_limit:"Đã hết giờ của phiên",daily_quota:"Hết giờ hôm nay",manual:"Đang khóa thủ công"}[s.lock_reason];
     if(power==="off" && usable(s)) {
-      this.status("TV đã tắt",`${policy}. ${this.offline ? "Monitor mất kết nối; hiển thị snapshot cuối." : "Monitor vẫn phản hồi."} Quota/usage được giữ nguyên.`,"");
+      this.status("TV đã tắt",`${policy}. ${this.$("connection").textContent}. ${live ? "" : "Dữ liệu lần cuối ghi nhận. "}Hạn mức và thời gian đã dùng được giữ nguyên.`,"");
     } else if(this.offline) {
       this.status("Mất kết nối",`${policy}. Dữ liệu lần cuối ghi nhận, không phải trạng thái trực tiếp; không kết luận TV đã tắt.`,"warn");
     } else if(!usable(s)) {
       this.status("Cần kiểm tra",!s.calendar ? "Giờ TV chưa được xác minh. Không nội suy thời gian." : "Cần khôi phục dữ liệu trên TV.","warn");
     } else {
-      const observation=!s.ready ? "Monitor đã phản hồi; chưa xác minh ứng dụng." : s.degraded ? "Monitor báo suy giảm quan sát hoặc thực thi." : "Monitor đang kết nối.";
+      const observation=!live ? "Chưa xác minh kết nối Monitor." : !s.ready ? "Monitor đã phản hồi; chưa xác minh ứng dụng." : s.degraded ? "Monitor báo suy giảm quan sát hoặc thực thi." : "Monitor đang kết nối.";
       this.status(power==="on" ? "TV đang bật" : "Chưa xác minh TV",`${policy}${reason ? " · "+reason : ""}. ${observation} phút:giây`,
         s.degraded || !s.ready || s.locked ? "warn" : power==="on" ? "ok" : "");
     }
@@ -681,6 +708,12 @@ class TVTimeWatchPanel extends HTMLElement {
   }
   tick(now=performance.now()) {
     if (!this.interval || document.hidden) return;
+    if(this.state?.ha_monitor) {
+      if(this.state.ha_monitor.state==="connected" && this.connectivity(now)!=="connected" && !this.offline) {
+        this.offline=true;this.clearCatalog();if(this.state.apps)this.appStatus();this.controls();
+      }
+      this.overview(now);
+    }
     if (this.sampleAt != null && now-this.sampleAt > this.pollMs+READ_TIMEOUT) {
       this.disconnected("Dữ liệu đã quá hạn. Đang chờ TV phản hồi.");
     }
@@ -690,6 +723,7 @@ class TVTimeWatchPanel extends HTMLElement {
   render(s, refresh = false, ownWrite = false) {
     const $ = this.$, old = this.state;
     const now=performance.now();
+    this.monitorReceivedAt=now;
     if (Number.isInteger(s.poll_interval) && s.poll_interval>=10 && s.poll_interval<=60) this.pollMs=s.poll_interval*1000;
     const age=s.sample_age_ms ?? 0;
     if (!Number.isFinite(age) || age<0 || age>=this.pollMs) throw Error("expired");
@@ -698,13 +732,14 @@ class TVTimeWatchPanel extends HTMLElement {
     if (refresh) this.stale = this.editing = this.editingApps = false;
     if (changed && (this.editing || this.editingApps) && !ownWrite) this.stale = true;
     if (changed || refresh) this.clearPin();
-    this.offline = s.ha_cache?.online===false;
+    this.offline = s.ha_cache?.online===false || (s.ha_monitor && s.ha_monitor.state!=="connected");
     if (!s.version) {
       this.clearState();
       this.status("Cần kiểm tra", "Cần khôi phục dữ liệu trên TV.", "warn");
       return;
     }
     this.state = s;
+    if(s.ha_monitor && this.connectivity()!=="connected")this.offline=true;
     if (refresh || old?.instance!==s.instance || !usable(s) || !s.ready || !s.apps || this.offline || tvPower(s)==="off") this.clearCatalog();
     this.scanAge();
     $("legacy").hidden = !!s.apps;
@@ -814,7 +849,8 @@ class TVTimeWatchPanel extends HTMLElement {
   }
   disconnected(message) {
     this.offline=true;
-    if(this.state)this.state={...this.state,ha_tv:{...this.state.ha_tv,power:"unknown",evidence:"unverified",reason:"ha_unreachable"}};
+    if(this.state)this.state={...this.state,ha_tv:{...this.state.ha_tv,power:"unknown",evidence:"unverified",reason:"ha_unreachable"},
+      ha_monitor:{...this.state.ha_monitor,state:"unknown",reason:"ha_unreachable"}};
     if(this.state?.ha_cache) {
       this.state={...this.state,ha_cache:{...this.state.ha_cache,online:false}};
       this.clearCatalog();this.clearPin();this.displayTime(performance.now());

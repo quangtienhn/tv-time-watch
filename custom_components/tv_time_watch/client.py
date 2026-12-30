@@ -183,6 +183,17 @@ def _status(data):
         for k in ("last_app", "notice", "foreground_name"):
             if _setting("message", data.get(k)):
                 result[k] = data[k]
+        rest = data.get("session_rest")
+        if rest is not None:
+            if (not isinstance(rest, dict) or set(rest) != {"state", "remaining_seconds", "until", "blocked_by"}
+                    or rest["state"] not in ("disabled", "idle", "resting", "waiting")
+                    or not _integer(rest["remaining_seconds"], 0, 3600)
+                    or not _integer(rest["until"], 0, 2**53-1)
+                    or not isinstance(rest["blocked_by"], list) or len(rest["blocked_by"]) > 7
+                    or any(k not in ("calendar", "management_disabled", "manual", "daily_quota", "sleep", "parent_free", "observation")
+                           for k in rest["blocked_by"])):
+                raise ValueError("invalid_response")
+            result["session_rest"] = rest
     if "apps" in data:
         foreground = data.get("foreground")
         if (not _apps(data["apps"]) or (foreground is not None and not _app_id(foreground))

@@ -2,7 +2,9 @@
 
 import asyncio
 import logging
+import ssl
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from http.client import HTTPException
 from pathlib import Path
 
@@ -64,6 +66,26 @@ class Runtime:
     hass: HomeAssistant | None = None
     power_entity: str | None = None
     power_unsubscribe: object | None = None
+    checked: float | None = None
+    checked_at: str | None = None
+    connection_state: str = "unknown"
+    connection_reason: str = "not_checked"
+    connection_lifetime: int = DEFAULT_POLL_INTERVAL
+
+    def connection(self, hass, state, reason):
+        self.hass = hass
+        self.checked, self.checked_at = hass.loop.time(), datetime.now(UTC).isoformat()
+        self.connection_state, self.connection_reason = state, reason
+        self.connection_lifetime = self.interval
+
+    @property
+    def monitor(self):
+        age = max(0, int((self.hass.loop.time() - self.checked) * 1000)) if self.checked is not None and self.hass else None
+        state, reason = self.connection_state, self.connection_reason
+        if state == "connected" and (age is None or age >= self.connection_lifetime * 1000):
+            state, reason = "unknown", "expired"
+        return {"state": state, "reason": reason, "checked_at": self.checked_at, "age_ms": age,
+                "valid_for_ms": self.connection_lifetime * 1000}
 
     @property
     def tv(self):
@@ -98,9 +120,10 @@ class Runtime:
     def response(self):
         snapshot = self.snapshot
         if snapshot is None:
-            return 503, {"error": "offline"}
-        return 200, {**snapshot, "ha_tv": self.tv,
-                     **({"ha_cache": self.cache.metadata(self.data is not None)} if self.cache else {})}
+            return 503, {"error": "offline", "ha_monitor": self.monitor}
+        online = self.data is not None and self.monitor["state"] == "connected"
+        return 200, {**snapshot, "ha_tv": self.tv, "ha_monitor": self.monitor,
+                     **({"ha_cache": self.cache.metadata(online)} if self.cache else {})}
 
     def publish(self, hass, routes, data):
         if routes.active is not self:
@@ -128,13 +151,30 @@ class Runtime:
                 await self.exchange(hass, routes)
 
     async def network(self, hass, command=None, image=None):
+        observation = None
         try:
             if image is None:
                 code, data = await hass.async_add_executor_job(self.client.request, command)
             else:
                 code, data = await hass.async_add_executor_job(self.client.wallpaper, command, image)
-        except (OSError, HTTPException, ValueError, RecursionError):
+        except ssl.SSLError:
+            observation = ("disconnected", "tls_error")
             code, data = 503, {"error": "offline"}
+        except TimeoutError:
+            observation = ("disconnected", "timeout")
+            code, data = 503, {"error": "offline"}
+        except (OSError, HTTPException):
+            observation = ("disconnected", "transport_error")
+            code, data = 503, {"error": "offline"}
+        except (ValueError, RecursionError):
+            observation = ("unavailable", "invalid_response")
+            code, data = 503, {"error": "offline"}
+        if observation is not None:
+            self.connection(hass, *observation)
+        elif code == 200:
+            self.connection(hass, "connected", "validated_response")
+        elif command is None or code >= 500:
+            self.connection(hass, "unavailable", "http_error")
         return code, data
 
     async def sync_pending(self, hass, routes):
@@ -286,7 +326,7 @@ class TVTimeWatchView(HomeAssistantView):
                 age = max(0, self.hass.loop.time() - runtime.updated) if runtime.data is not None else 0
                 data = {**data, "poll_interval": runtime.interval, "sample_age_ms": int(age * 1000)}
             if code == 200:
-                data = {**data, "ha_tv": runtime.tv}
+                data = {**data, "ha_tv": runtime.tv, "ha_monitor": runtime.monitor}
             return self.json(data, status_code=code, headers={"Cache-Control": "no-store"})
 
 
@@ -412,7 +452,7 @@ class WallpaperView(HomeAssistantView):
                 if self.routes.active is not runtime:
                     raise web.HTTPNotFound
                 if code == 200:
-                    data = {**data, "ha_tv": runtime.tv}
+                    data = {**data, "ha_tv": runtime.tv, "ha_monitor": runtime.monitor}
                 return self.json(data, status_code=code, headers={"Cache-Control": "no-store"})
         except (TimeoutError, asyncio.IncompleteReadError):
             raise web.HTTPBadRequest from None
@@ -572,6 +612,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry[Runtime]) ->
     _panel(hass, entry, runtime)
     entry.runtime_data = routes.active = runtime
     runtime.watch_power(hass, routes, entry.options.get(CONF_POWER_ENTITY))
+    runtime.connection(hass, "connected" if client.latest else "disconnected",
+                       "validated_setup" if client.latest else "startup_offline")
     if cache and client.latest:
         await cache.record(client.latest)
     runtime.publish(hass, routes, client.latest)

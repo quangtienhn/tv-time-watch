@@ -9,13 +9,15 @@ from io import BytesIO
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile, ZipInfo
 
-from archives import APP, SRC, TV, as_json, check, ipk, read, sha, sums
+from archives import APP, SRC, TV, archive, as_json, check, ipk, read, sha, sums
 
 ROOT = Path(__file__).resolve().parents[1]
 DOMAIN = 'tv_time_watch'
 PREFIX = f'custom_components/{DOMAIN}/'
-VERSION = '1.3.4'
+VERSION = '1.3.5'
 TV_VERSION = '1.3.0'
+MONITOR_VERSION = '1.3.5'
+MONITOR = f'tv-time-watch-monitor-{MONITOR_VERSION}.tar.gz'
 TAG = 'v' + VERSION
 REPO = 'https://github.com/quangtienhn/tv-time-watch'
 DOWNLOAD = f'{REPO}/releases/download/{TAG}/'
@@ -23,7 +25,7 @@ HA = f'tv-time-watch-{VERSION}.zip'
 TV_RELEASE = f'{REPO}/releases/tag/v{TV_VERSION}'
 HOOK = '70-tv-time-watch'
 # Published v1.3.0 compatibility hashes, also retained in the v1.3.1 manifest.
-# HA-only releases must not rebuild or output the TV application or monitor.
+# Only the UI inventory stays pinned to 1.3.0 for this Monitor update.
 TV_HASHES = {
     'startupSha256': '487d41f3261fbfb0c26aac25e820877e0577c85767c4a725d19a5206312e00cb',
     'inventorySha256': '1149ceb4d20ddf5b35109e667bff04795bb479a897536e2201436ee9e665ac94',
@@ -98,7 +100,7 @@ def webos_reference():
     package = ipk(TV_VERSION, ui)
     files = {'src/'+name: data for name, data in inputs('webos/src', SRC).items()}
     files['src/installed-ui.json'] = as_json(installed_files(package))
-    files['VERSION'] = (TV_VERSION+'\n').encode()
+    files['VERSION'] = (MONITOR_VERSION+'\n').encode()
     files['UI.SHA256SUMS'] = sums(ui)
     files['SHA256SUMS'] = sums(files)
     template = read(ROOT/'webos', [HOOK+'.sh'])[HOOK+'.sh']
@@ -108,20 +110,47 @@ def webos_reference():
     return package, files
 
 
+def monitor_release():
+    """Monitor-only update paired to the unchanged, published TV App 1.3.0.
+
+    The local lock-screen candidate is not the published IPK. Derive its exact
+    installation inventory in RAM from the immutable published source instead.
+    Never output an IPK or copy deployment data/credentials into a release.
+    """
+    ui = {name: subprocess.check_output(['git', 'show', f'refs/tags/v{TV_VERSION}:webos/tv/{name}'], cwd=ROOT) for name in TV}
+    check(sha(sums(ui)) == TV_HASHES['uiInventorySha256'], 'published TV UI inventory mismatch')
+    package = ipk(TV_VERSION, ui)
+    files = {'src/'+name: raw for name, raw in inputs('webos/src', SRC).items()}
+    files['src/installed-ui.json'] = as_json(installed_files(package))
+    files['VERSION'] = (MONITOR_VERSION+'\n').encode()
+    files['UI.SHA256SUMS'] = sums(ui)
+    files['SHA256SUMS'] = sums(files)
+    template = read(ROOT/'webos', [HOOK+'.sh'])[HOOK+'.sh']
+    check(template.count(b'@MANIFEST_SHA256@') == 1, 'startup manifest placeholder')
+    hook = template.replace(b'@MANIFEST_SHA256@', sha(files['SHA256SUMS']).encode())
+    files[HOOK+'.example'] = hook
+    return files, hook
+
+
 def build(commit):
-    """Ship only the HA integration and its verification files for this patch."""
-    assets = {HA: ha_zip()}
+    """Independent HA ZIP and Monitor tar; never deploy or rebuild the TV App."""
+    files, hook = monitor_release()
+    assets = {HA: ha_zip(), MONITOR: archive(files), HOOK+'.example': hook}
     manifest = {
         'name': 'TV Time Watch', 'version': VERSION, 'tag': TAG, 'commit': commit,
         'repository': REPO, 'source': f'{REPO}/tree/{commit}', 'release': f'{REPO}/releases/tag/{TAG}',
-        'cleanInstallRequired': False, 'upgradeFrom': '1.3.3', 'rollback': REPO+'/releases/tag/v1.3.3',
+        'cleanInstallRequired': False, 'upgradeFrom': '1.3.4', 'rollback': REPO+'/releases/tag/v1.3.4',
         'upgradeGuide': f'{REPO}/blob/{commit}/UPDATE-INSTRUCTIONS.md', 'stateSchema': 2, 'protocol': 3,
         'realDeviceAcceptance': 'pending',
         'homeAssistant': {'version': VERSION, 'domain': DOMAIN, 'panel': '/tv-time-watch', 'minimumCore': '2026.10.0'},
-        'webOS': {'version': TV_VERSION, 'updateRequired': False, 'release': TV_RELEASE,
+        'webOS': {'version': TV_VERSION, 'monitorVersion': MONITOR_VERSION,
+                  'updateRequired': True, 'appUpdateRequired': False, 'monitorUpdateRequired': True, 'release': TV_RELEASE,
+                  'appRelease': TV_RELEASE, 'monitorRelease': f'{REPO}/releases/tag/{TAG}',
+                  'monitorAsset': MONITOR, 'startupAsset': HOOK+'.example',
                   'appId': APP, 'architecture': 'all', 'firmware': '10.3.2-33', 'node': '16.20.2',
                   'monitor': '/var/lib/webosbrew/tv-time-watch', 'startup': '/var/lib/webosbrew/init.d/'+HOOK,
-                  **TV_HASHES},
+                  'startupSha256': sha(hook), 'inventorySha256': sha(files['SHA256SUMS']),
+                  'uiInventorySha256': sha(files['UI.SHA256SUMS'])},
         'ports': {'loopback': 17831, 'mutualTLS': 17832, 'temporaryPairing': 17833},
         'assets': {name: {'version': VERSION, 'bytes': len(raw), 'sha256': sha(raw), 'url': DOWNLOAD+name}
                    for name, raw in assets.items()},

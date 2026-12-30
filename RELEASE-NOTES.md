@@ -1,4 +1,17 @@
-# TV Time Watch 1.3.4 · Correct TV power-state display
+# TV Time Watch 1.3.5 · Kết nối và nghỉ giữa phiên
+
+**Cần nâng riêng HA và Monitor để nhận cả hai bản sửa.** Giữ App TV chính thức 1.3.0. Không có IPK mới.
+
+- **Issue A · HAOS:** `tv-time-watch-1.3.5.zip` hiển thị kết nối Monitor và lần kiểm tra gần nhất riêng với nguồn TV. Mẫu hết hạn trở về chưa xác minh. Chỉ cảm biến nguồn đã chọn mới xác nhận TV bật/tắt.
+- **Issue B · TV:** `tv-time-watch-monitor-1.3.5.tar.gz` giữ mốc nghỉ khi hết phiên qua gián đoạn hoặc khởi động lại. Monitor đánh giá lại khi đủ điều kiện, giữ tổng ngày, phút thưởng và các khóa khác. Nghỉ `0` tắt tự làm mới; `1–60` phút bật tính năng này.
+
+Đối chiếu `SHA256SUMS` và `release-manifest.json`. Nâng Monitor cùng `70-tv-time-watch.example` tương ứng. Sao lưu và giữ `data/`, `.storage` và hồ sơ ghép nối. Dừng nếu danh mục tệp App không khớp. Protocol 3 và schema 2 giữ nguyên.
+
+[Nâng cấp và quay lui](https://github.com/quangtienhn/tv-time-watch/blob/v1.3.5/REST-AND-CONNECTIVITY-1.3.5.md) · [Kiểm thử](https://github.com/quangtienhn/tv-time-watch/blob/v1.3.5/TEST-REPORT.md). Chủ thiết bị tự triển khai và nghiệm thu. Chưa thử trên TV hay HAOS production.
+
+---
+
+## Lịch sử · Release notes HA-only 1.3.4
 
 **Chỉ cập nhật tích hợp Home Assistant.** Giữ nguyên App, Monitor và hook 1.3.0 trên TV; không ghép lại, reset hay chuyển dữ liệu. ZIP không chứa IPK/Monitor.
 
