@@ -5,6 +5,7 @@
   const root = panel.shadowRoot, field = id => root.getElementById(id);
   const result = document.querySelector("#result"), report = document.querySelector("#report");
   const initial = {
+    ha_monitor:{state:"connected",reason:"validated_response",checked_at:"2026-12-30T08:00:00+00:00",age_ms:0,valid_for_ms:20000},
     ha_tv:{power:"on",source:"binary_sensor.fixture_tv_power",updated_at:"2026-12-30T08:00:00+00:00",evidence:"configured_power_sensor",reason:null},
     protocol:3,capabilities:{appCatalog:1},session_limit_weekday_seconds:1800,session_limit_weekend_seconds:2400,
     daily_quota_weekday_seconds:3600,daily_quota_weekend_seconds:4200,session_gap_minutes:5,
@@ -32,7 +33,7 @@
         }
         meta.revision++;meta.sync=Object.keys(meta.pending).length?"pending":"synced";
         s={...s,ha_cache:meta};
-        return {...s};
+        return {...s,ha_monitor:s.ha_cache?.online===false ? {...s.ha_monitor,state:"disconnected"} : s.ha_monitor};
       }
       if(name==="tv_time_watch/apps" && method==="GET") {
         scans++;
@@ -65,7 +66,8 @@
         }
         s.version++;
       }
-      return {...s, session_remaining_seconds:Math.max(0,s.session_limit_seconds + s.extra_seconds - s.session_used_seconds),
+      return {...s,ha_monitor:s.ha_cache?.online===false ? {...s.ha_monitor,state:"disconnected"} : s.ha_monitor,
+        session_remaining_seconds:Math.max(0,s.session_limit_seconds + s.extra_seconds - s.session_used_seconds),
         remaining_seconds:Math.max(0,s.daily_quota_seconds + s.extra_seconds - s.used_seconds_today)};
     }
   };
@@ -107,6 +109,9 @@
     const bounds = el => el.getBoundingClientRect();
     for (const width of [320,360,375,390,414,430,560,600,768,850,851,1024,1440]) {
       panel.style.width = width + "px";
+      // Earlier focus interactions may scroll a control under the sticky
+      // toolbar. Measure document layout from the top, not that overlay state.
+      panel.scrollTop=0;document.querySelector("#view").scrollTop=0;
       const elements = [...root.querySelectorAll("button,input,select,section,strong,h1,h2,label,p,code,summary")].filter(visible);
       const boxes = [...root.querySelectorAll("button,input,select")].filter(visible).map(bounds);
       const inside = elements.every(el => bounds(el).left >= bounds(panel).left-1 && bounds(el).right <= bounds(panel).right+1 &&
@@ -470,6 +475,33 @@
       check(JSON.stringify(panel.state)===snapshot,`${name}: responsive và đổi theme không sửa snapshot/quota/usage`);
     }
     field("manual").open=field("uploadBox").open=false;
+    panel.style.width="";theme(false);
+    for(const [name,power,extra,connection] of [
+      ["ON","on",{},"connected"],["OFF","off",{},"connected"],["no power",null,{},"connected"],
+      ["degraded","on",{degraded:true},"connected"],["not-ready","on",{ready:false},"connected"],
+      ["disconnected","on",{ha_cache:cached},"disconnected"],
+      ["stale","on",{ha_monitor:{...initial.ha_monitor,age_ms:20000}},"unknown"],
+      ["unverified","on",{ha_monitor:undefined},"unknown"],
+      ["invalid API","off",{ha_monitor:{...initial.ha_monitor,state:"unavailable"}},"unavailable"],
+    ]) {
+      s={...initial,ha_tv:power?{...initial.ha_tv,power}:undefined,...extra};await panel.load(true);
+      check(field("connection").dataset.state===connection &&
+        field("status").textContent===(power==="off"?"TV đã tắt":panel.offline?"Mất kết nối":power?"TV đang bật":"Chưa xác minh TV"),
+        `${name}: badge connectivity độc lập với power, health và snapshot`);
+      check((field("addCurrent").hidden || (power==="on" && connection==="connected")) &&
+        (connection!=="unknown" || field("connectionAge").textContent.includes("Không dùng") || field("connectionAge").textContent.includes("Chưa có")),
+        `${name}: last-known app/cache không xác nhận current foreground hoặc kết nối`);
+      check((!power || field("powerSource").textContent.startsWith(power==="on"?"Nguồn TV: Bật":"Nguồn TV: Tắt")) &&
+        (connection==="connected" || !field("detail").textContent.includes("Monitor đang kết nối")),
+        `${name}: trạng thái nguồn đã xác nhận vẫn đọc được độc lập khi Monitor mất kết nối hoặc mẫu hết hạn`);
+      layoutChecks(false);layoutChecks(true);
+    }
+    s={...initial};await panel.load(true);
+    const checked=s.ha_monitor.checked_at,snapshot=JSON.stringify(panel.state);
+    panel.tick(panel.monitorReceivedAt+20001);
+    check(field("connection").dataset.state==="unknown" && panel.state.ha_monitor.checked_at===checked &&
+      field("addCurrent").hidden && JSON.stringify(panel.state)===snapshot,
+      "Hết hạn evidence Monitor không tự gia hạn bằng cache hay đổi snapshot/quota/power");
     panel.style.width="";theme(false);
     s={...initial};await panel.load(true);
     panel.scrollTop = 0;

@@ -50,8 +50,8 @@ def build():
     manifest = {
         "name":"TV Time Watch local candidate", "candidate":True, "published":False,
         "baseCommit":release.git("rev-parse", "HEAD"), "branch":release.git("branch", "--show-current"),
-        "contentSha256":fingerprint, "versions":{"ha":release.VERSION, "webos":release.TV_VERSION},
-        "policyCodeChanged":False, "stateSchema":2, "protocol":3,
+        "contentSha256":fingerprint, "versions":{"ha":release.VERSION, "webos":release.TV_VERSION, "monitor":release.MONITOR_VERSION},
+        "policyCodeChanged":True, "stateSchema":2, "protocol":3,
         "haProductionDeployment":"not authorized; explicit confirmation required",
         "webOSUpdate":"UI plus matching integrity metadata/hook; no data reset, init or pairing",
         "startupSha256":sha(monitor["70-tv-time-watch.example"]),
@@ -70,7 +70,7 @@ def build():
         b"Lost config write ACK stays unknown; read and explicitly resolve it in the admin panel.\n"
         b"TV: the IPK requires the matching installed-ui.json, UI.SHA256SUMS, SHA256SUMS and pinned startup hook.\n"
         b"Do not install the IPK alone: the old integrity inventory would reject it on the next boot.\n"
-        b"Monitor policy/enforcement sources are unchanged. Keep existing data/ and paired HA profile.\n"
+        b"Monitor rest lifecycle sources changed; this local candidate UI is NOT the published TV App. Keep data/ and paired HA profile.\n"
         b"The monitor tar is matching code/metadata, NOT household data and NOT an automatic installer.\n"
         b"Back up existing code/inventory/hook before a supervised update. Never restore an old ledger over live usage.\n"
         b"Source ZIP contains runtime/build/test inputs; private live evidence stays in the local repository.\n"

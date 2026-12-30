@@ -83,31 +83,51 @@ class Packages(unittest.TestCase):
 
     def test_distribution(self):
         self.assertEqual(self.assets, r.build(self.commit))
-        self.assertEqual(set(self.assets), {'tv-time-watch-1.3.4.zip', 'release-manifest.json', 'SHA256SUMS'})
+        self.assertEqual(set(self.assets), {'tv-time-watch-1.3.5.zip', 'tv-time-watch-monitor-1.3.5.tar.gz',
+                                         '70-tv-time-watch.example', 'release-manifest.json', 'SHA256SUMS'})
         self.assertEqual(self.assets['SHA256SUMS'], sums({k:v for k,v in self.assets.items() if k!='SHA256SUMS'}))
         self.assertEqual(self.meta['commit'], self.commit)
-        self.assertEqual(self.meta['tag'], 'v1.3.4')
-        self.assertEqual(self.meta['version'], '1.3.4')
-        self.assertEqual(self.meta['homeAssistant']['version'], '1.3.4')
+        self.assertEqual(self.meta['tag'], 'v1.3.5')
+        self.assertEqual(self.meta['version'], '1.3.5')
+        self.assertEqual(self.meta['homeAssistant']['version'], '1.3.5')
         self.assertFalse(self.meta['cleanInstallRequired'])
-        self.assertEqual((self.meta['upgradeFrom'], self.meta['stateSchema'], self.meta['protocol']), ('1.3.3',2,3))
-        self.assertEqual(self.meta['rollback'], r.REPO+'/releases/tag/v1.3.3')
+        self.assertEqual((self.meta['upgradeFrom'], self.meta['stateSchema'], self.meta['protocol']), ('1.3.4',2,3))
+        self.assertEqual(self.meta['rollback'], r.REPO+'/releases/tag/v1.3.4')
         self.assertEqual(set(self.meta['assets']), self.assets.keys()-{'release-manifest.json','SHA256SUMS'})
         for name, info in self.meta['assets'].items():
             self.assertEqual(info, {'bytes':len(self.assets[name]), 'sha256':sha(self.assets[name]),
-                                    'url':r.DOWNLOAD+name, 'version':'1.3.4'})
+                                    'url':r.DOWNLOAD+name, 'version':'1.3.5'})
 
-    def test_ha_only_build(self):
+    def test_separate_component_build(self):
         with patch.object(r, 'webos_reference', side_effect=AssertionError('must not rebuild TV packages')):
             self.assertEqual(self.assets, r.build(self.commit))
         tv = self.meta['webOS']
         self.assertEqual(tv['version'], '1.3.0')
-        self.assertIs(tv['updateRequired'], False)
-        self.assertEqual({key:tv[key] for key in r.TV_HASHES}, {
-            'startupSha256':'487d41f3261fbfb0c26aac25e820877e0577c85767c4a725d19a5206312e00cb',
-            'inventorySha256':'1149ceb4d20ddf5b35109e667bff04795bb479a897536e2201436ee9e665ac94',
-            'uiInventorySha256':'007fc2d4ef2691802fce41ba4e09af596f4c0034f7ee4643473b1bd27d66d3d3',
-        })
+        self.assertIs(tv['updateRequired'], True)
+        self.assertIs(tv['appUpdateRequired'], False)
+        self.assertIs(tv['monitorUpdateRequired'], True)
+        self.assertEqual(tv['monitorVersion'], '1.3.5')
+        self.assertEqual(tv['appRelease'], r.REPO+'/releases/tag/v1.3.0')
+        self.assertEqual(tv['monitorRelease'], r.REPO+'/releases/tag/v1.3.5')
+        self.assertEqual(tv['monitorAsset'], 'tv-time-watch-monitor-1.3.5.tar.gz')
+        self.assertEqual(tv['startupAsset'], '70-tv-time-watch.example')
+        for key in ('monitorAsset', 'startupAsset'):
+            self.assertEqual(self.meta['assets'][tv[key]]['url'], r.DOWNLOAD+tv[key])
+        files=unpack(self.assets[r.MONITOR])
+        self.assertEqual(len(files), 26)
+        self.assertEqual(set(files), {'src/'+n for n in SRC} | {'src/installed-ui.json', 'VERSION', 'UI.SHA256SUMS', 'SHA256SUMS', tv['startupAsset']})
+        self.assertEqual(files['VERSION'], b'1.3.5\n')
+        self.assertEqual(files['SHA256SUMS'], sums({n:b for n,b in files.items() if n not in ('SHA256SUMS','70-tv-time-watch.example')}))
+        self.assertEqual(sha(files['SHA256SUMS']), tv['inventorySha256'])
+        self.assertEqual(sha(files['UI.SHA256SUMS']), r.TV_HASHES['uiInventorySha256'])
+        self.assertEqual(sha(files['70-tv-time-watch.example']), tv['startupSha256'])
+        self.assertEqual(files['70-tv-time-watch.example'], self.assets['70-tv-time-watch.example'])
+        self.assertIn(tv['inventorySha256'].encode(), files[tv['startupAsset']])
+        published_ui = {name:subprocess.check_output(['git','show',f'refs/tags/v1.3.0:webos/tv/{name}'],cwd=ROOT) for name in TV}
+        self.assertEqual(files['UI.SHA256SUMS'], sums(published_ui))
+        self.assertEqual(json.loads(files['src/installed-ui.json']), r.installed_files(ipk('1.3.0', published_ui)))
+        for name in SRC:
+            self.assertEqual(files['src/'+name], (ROOT/'webos/src'/name).read_bytes())
 
     def test_unchanged_webos(self):
         # Official HA manifests still reference published webOS 1.3.0, not the
@@ -115,14 +135,15 @@ class Packages(unittest.TestCase):
         tv = self.meta['webOS']
         self.assertEqual(tv['version'], '1.3.0')
         self.assertEqual(tv['release'], r.REPO+'/releases/tag/v1.3.0')
-        self.assertIs(tv['updateRequired'], False)
+        self.assertIs(tv['appUpdateRequired'], False)
         published = 'e81b3a3'
         original = lambda name: subprocess.check_output(['git','show',f'{published}:{name}'],cwd=ROOT)
         ui = {n:original('webos/tv/'+n) for n in TV}
         package = ipk('1.3.0', ui)
         files = {'src/'+n:original('webos/src/'+n) for n in SRC}
+        changed = {'quota.cjs', 'policy.cjs', 'watch.cjs'}
         for name in SRC:
-            self.assertEqual(files['src/'+name], (ROOT/'webos/src'/name).read_bytes(), 'Monitor code changed: '+name)
+            self.assertEqual(files['src/'+name] == (ROOT/'webos/src'/name).read_bytes(), name not in changed, name)
         files['src/installed-ui.json'] = as_json(r.installed_files(package))
         files['VERSION'] = b'1.3.0\n'
         files['UI.SHA256SUMS'] = sums(ui)
@@ -138,10 +159,16 @@ class Packages(unittest.TestCase):
         for name, data in self.runtime.items():
             self.assertEqual(data, (ROOT/name).read_bytes())
         m = json.loads(self.runtime[r.PREFIX+'manifest.json'])
-        self.assertEqual([m['domain'],m['version'],m['name']], ['tv_time_watch','1.3.4','TV Time Watch'])
+        self.assertEqual([m['domain'],m['version'],m['name']], ['tv_time_watch','1.3.5','TV Time Watch'])
         self.assertEqual(m['codeowners'], ['@quangtienhn'])
         self.assertEqual(m['dependencies'], ['frontend','http','panel_custom','brands'])
         self.assertTrue(m['config_flow'] and m['single_config_entry'] and not m['requirements'])
+        self.assertIn(b'"ha_monitor"', self.runtime[r.PREFIX+'__init__.py'])
+        self.assertIn(b'"session_rest"', self.runtime[r.PREFIX+'client.py'])
+        self.assertIn(b'id="connection"', self.runtime[r.PREFIX+'panel.js'])
+        for raw in self.runtime.values():
+            self.assertNotIn(b'tv-time-watch-monitor-', raw)
+            self.assertNotIn(b'/releases/download/', raw)
         self.assertEqual(m['categories'], ['media_entertainment.tv_streaming'])
         self.assertEqual(m['connectivity'], ['network'])
         self.assertEqual(json.loads((ROOT/'hacs.json').read_bytes()), {'name':'TV Time Watch','homeassistant':'2026.10.0'})
@@ -191,7 +218,7 @@ class Packages(unittest.TestCase):
         hook = '70-tv-time-watch.example'
         files = self.monitor
         self.assertEqual(set(files), {'src/'+n for n in SRC} | {'src/installed-ui.json', 'VERSION', 'UI.SHA256SUMS', 'SHA256SUMS',hook})
-        self.assertEqual(files['VERSION'],b'1.3.0\n')
+        self.assertEqual(files['VERSION'],b'1.3.5\n')
         self.assertEqual(files['SHA256SUMS'],sums({k:v for k,v in files.items() if k not in (hook,'SHA256SUMS')}))
         # Candidate UI metadata changes the hook's pin, not monitor policy code.
         self.assertNotEqual(self.meta['webOS']['startupSha256'],sha(files[hook]))
@@ -228,7 +255,7 @@ class Packages(unittest.TestCase):
             path.parent.mkdir(parents=True,exist_ok=True)
             path.write_bytes(content)
         probe = ('from custom_components.tv_time_watch import config_flow, const, client; '
-                 'assert (const.DOMAIN, const.PANEL, const.VERSION)==("tv_time_watch","tv-time-watch","1.3.4"); '
+                 'assert (const.DOMAIN, const.PANEL, const.VERSION)==("tv_time_watch","tv-time-watch","1.3.5"); '
                  'assert const.PORT == 17832 and const.PAIR_PORT == 17833')
         env = {**os.environ,'PYTHONPATH':os.pathsep.join([str(lab),os.environ.get('PYTHONPATH','')])}
         subprocess.run([sys.executable,'-B','-c',probe],cwd=lab,check=True,env=env,timeout=90)
@@ -244,7 +271,7 @@ class Packages(unittest.TestCase):
                 path.parent.mkdir(parents=True,exist_ok=True)
                 path.write_bytes(content)
         probe = ('from custom_components.tv_time_watch import config_flow, const, client; '
-                   'assert (const.DOMAIN, const.PANEL, const.VERSION)==("tv_time_watch","tv-time-watch","1.3.4"); '
+                   'assert (const.DOMAIN, const.PANEL, const.VERSION)==("tv_time_watch","tv-time-watch","1.3.5"); '
                  'assert const.PORT == 17832 and const.PAIR_PORT == 17833')
         env = {**os.environ,'PYTHONPATH':os.pathsep.join([str(lab/'config'),os.environ.get('PYTHONPATH','')])}
         subprocess.run([sys.executable,'-B','-c',probe],cwd=lab/'config',check=True,env=env,timeout=90)
@@ -269,6 +296,6 @@ class Packages(unittest.TestCase):
 if __name__ == '__main__':
     if not __debug__ or len(set(sys.argv[1:])) != len(sys.argv[1:]) or set(sys.argv[1:]) - {'--check', '--ha-only'}:
         raise SystemExit('usage: python -B tests/package.py [--check] [--ha-only]')
-    selected = ['Packages.'+name for name in ('test_distribution', 'test_ha_only_build', 'test_ha_metadata',
+    selected = ['Packages.'+name for name in ('test_distribution', 'test_separate_component_build', 'test_ha_metadata',
                 'test_panel', 'test_runtime_hygiene', 'test_ha_import', 'test_documentation')] if '--ha-only' in sys.argv else None
     unittest.main(argv=sys.argv[:1],defaultTest=selected,verbosity=2)

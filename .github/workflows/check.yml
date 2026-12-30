@@ -17,12 +17,24 @@ jobs:
     timeout-minutes: 20
     env:
       PYTHONDONTWRITEBYTECODE: '1'
-      RELEASE_VERSION: '1.3.4'
+      RELEASE_VERSION: '1.3.5'
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          # The Monitor inventory uses the published App files at v1.3.0.
+          fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify source revision and historical App tag
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          git cat-file -e 'refs/tags/v1.3.0^{commit}'
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            test "$GITHUB_REF_NAME" = "v$RELEASE_VERSION"
+            test "$(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}")" = "$SOURCE_SHA"
+          fi
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
@@ -47,14 +59,15 @@ jobs:
           python -B webos/test/polling.py
           python -B webos/test/offline.py
           python -B webos/test/ha_pairing.py
-      - name: Verify Home Assistant release without rebuilding webOS packages
+      - name: Verify separate HA and Monitor artifacts without rebuilding TV App
         run: |
           python -B tools/release.py
           python -B tools/release.py --verify
           python -B tests/package.py --ha-only
+          python -B tests/monitor_artifact.py
           python -B tests/candidate.py
           (cd "dist/$RELEASE_VERSION/$(git rev-parse HEAD)" && sha256sum -c SHA256SUMS)
-      - name: Retain verified Home Assistant package
+      - name: Retain verified HA and Monitor assets
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch')
         uses: actions/upload-artifact@v7
         with:

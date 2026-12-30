@@ -113,7 +113,8 @@ function policy({state, save, log, close, notify, onLock}) {
     } else if (source !== "tick") throw Error("invalid source");
 
     const known=ready && !!front && (running.has(front)||isHome(front)||front===APP);
-    account.observe(now,standby || (known && !managed(s,front)),watching(),known);
+    account.observe(now,standby || (known && !managed(s,front)),watching(),known,
+      ready && known && !degraded && !inFlight);
     account.commit(now, watching());
     if (inFlight) {
       if (inFlight.ok && inFlight.stop && !running.has(inFlight.id)) {
@@ -129,7 +130,7 @@ function policy({state, save, log, close, notify, onLock}) {
     issue(ms);
   }
   return {step, state: s, watching, trusted: account.trusted, foreground: () => front,
-    notice:account.notice, delay: () => s.recovery ? 1000 : account.nextTick(watching()),
+    notice:account.notice, restStatus:account.restStatus, delay: () => s.recovery ? 1000 : account.nextTick(watching()),
     status: () => ({ready, running:running.has(front), front:managed(s,front), watching: watching(), degraded, attempts, flight: inFlight?.seq})};
 }
 module.exports = {policy, YT, HOME};

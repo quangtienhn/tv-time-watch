@@ -1,6 +1,8 @@
 .test-data/
 # Private historical live evidence: preserve locally, never publish household readings.
 /LIVE-DEBUG-OFFLINE-LOCK-REPORT.md
+# Local investigation preceding the 1.3.5 fix, with workstation paths.
+/CONNECTIVITY-SESSION-DIAGNOSIS-1.3.5.md
 .local/
 webos/data/
 webos/deployment/

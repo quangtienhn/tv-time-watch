@@ -148,9 +148,14 @@ async def exercise(bridge, tv_first):
                 if res.status != status:
                     raise AssertionError(f'HTTP {res.status} expected {status}')
                 value = await res.json()
-                value.pop('ha_cache', None)  # Public cache metadata is verified in offline.py.
+                cache = value.pop('ha_cache', None)  # Durable-cache assertions are in offline.py.
                 if status == 200:
                     assert value.pop('ha_tv') == entry.runtime_data.tv
+                    observation = value.pop('ha_monitor')
+                    assert observation['state'] == entry.runtime_data.monitor['state']
+                    assert observation['checked_at'] == entry.runtime_data.checked_at
+                    if cache is not None:
+                        assert cache['online'] == (entry.runtime_data.data is not None and observation['state'] == 'connected')
                 if {'pin', 'salt', 'digest', 'access'} & value.keys():
                     raise AssertionError('sensitive field returned')
                 return value
@@ -243,6 +248,8 @@ async def exercise(bridge, tv_first):
                 if status == 200:
                     value = await reply.json()
                     assert value.pop('ha_tv') == entry.runtime_data.tv
+                    observation = value.pop('ha_monitor')
+                    assert observation['state'] == 'connected' and observation['checked_at'] == entry.runtime_data.checked_at
                     return value
 
             await photo(s, b'bad', 403, member)

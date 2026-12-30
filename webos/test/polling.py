@@ -60,6 +60,7 @@ async def exercise(bridge, requests):
                 data = await response.json()
                 data.pop("ha_cache", None)  # Metadata assertions live in offline.py.
                 data.pop("ha_tv", None)  # HA-only power evidence is verified in tests/tv_state.py.
+                data.pop("ha_monitor", None)  # Network provenance is verified in tests/tv_state.py.
                 return data
 
         async def due(*, natural=False):

@@ -1,4 +1,40 @@
-# TV Time Watch 1.3.4 · Regression hiện tại
+# TV Time Watch 1.3.5 · Kiểm tra bản phát hành
+
+**Bằng chứng cho từng commit:** đối chiếu `release-manifest.json` với SHA của [CI Linux](https://github.com/quangtienhn/tv-time-watch/actions/workflows/check.yml). [Quy trình tái tạo](RELEASE-CHECKLIST.md) gồm build, so byte và chạy các test trực tiếp trên tar. Trong `tests/monitor_artifact.py`, chỉ mã thử được lấy từ Git; `src/` của thư mục cô lập lấy hoàn toàn từ tar. Các nhóm bắt buộc: 17 rest, 10 lifecycle và 23 schedule, tất cả phải đạt và không bỏ qua ca nào. TV và HAOS thật chưa được nghiệm thu.
+
+Lượt chuẩn bị phát hành bổ sung 9 kiểm tra hiển thị nguồn khi Monitor mất kết nối hoặc mẫu hết hạn: **1.152 kiểm tra panel PASS** trên Chromium 158. UI tích hợp 66/66, bố cục màn khóa 30/30 ở 720p/1080p; Node nguồn 173/173. Mô phỏng UI áp dụng cho source trong kho. Khi đóng gói Monitor, danh mục tệp dùng App chính thức từ tag `v1.3.0`.
+
+## Lịch sử kiểm thử ứng viên trước commit
+
+**30/12/2026 · Chạy mới khi tiếp tục công việc.** Baseline `61dd9daa3b884695d17b2495b373b947229246cb` (v1.3.4), branch `fix/connectivity-rest-1.3.5`. Các thay đổi 1.3.5 vẫn **chưa commit/chưa phát hành**; đây là bằng chứng của working tree, không phải CI hoặc acceptance của một release. Log mới ở `.test-data/ha-1.3.5/resume-20261230/`, không dùng PASS 1.3.4 bên dưới thay cho lượt này.
+
+| Nhóm | Kết quả chạy mới | Phạm vi |
+|---|---|---|
+| Toàn bộ `webos/test/*.test.cjs` | **173 PASS**, 0 fail/skip/todo | Bao gồm 17 ca rest mới: mất reader/ACK, deadline 2/5 phút, restart, readiness/enforcement, blocker, bảo toàn dữ liệu |
+| `tests/flows.py`, Core 2026.10.4 / 2026.12.3 | **83 / 84 PASS** kiểm tra có nhãn | Flow/client/options/quyền và metadata 1.3.5 |
+| `tests/tv_state.py`, mỗi Core | **27 PASS** kiểm tra có nhãn | Power độc lập connectivity, timestamp mạng, expiry, timeout/TLS/invalid response, durable-cache restart |
+| `webos/test/ha_runtime.py`, mỗi Core | **62 PASS** kiểm tra có nhãn | HTTP/mTLS thật trên loopback, quyền, timeout thật 5 giây, ảnh, reconnect/restart và bảo toàn dữ liệu |
+| `webos/test/polling.py`, mỗi Core | **30 PASS** kiểm tra có nhãn | Coordinator/shared samples, freshness và foreground/readiness |
+| `webos/test/offline.py`, mỗi Core | **22 PASS** kiểm tra có nhãn | Snapshot/pending/conflict/ACK/lost ACK/restart và không replay action |
+| `webos/test/ha_pairing.py`, mỗi Core | **24 PASS** kiểm tra có nhãn | Ghép lab, xác thực, từ chối và bảo toàn hồ sơ |
+| `tests/package.py --check`, mỗi Core | **12 PASS** unittest | Gói HA 23 runtime file; Monitor riêng, inventory App chính thức 1.3.0; tái tạo trong RAM và cài cô lập |
+| `tests/candidate.py`, mỗi Core | **PASS** suite tổng hợp | Hash/source/runtime/UI/Monitor/hook; chỉ kiểm tra trong RAM, không xuất IPK/candidate mới |
+| Panel, Chromium 158 | **1.143 PASS** kiểm tra | 13 độ rộng 320–1440px, light/dark, disclosure, power/connectivity/health/management và evidence expired |
+| UI tích hợp, Chromium 158 | **66 PASS** kiểm tra | TV+HA fixture, 720p/1080p, D-pad, PIN ngẫu nhiên, settings/pairing/actions/reconnect |
+| Lock layout / remote | **30 PASS** tình huống | 2 độ phân giải × 5 reason × 3 độ dài 28/81/120; theme/degraded luân phiên, không phải tích Descartes đầy đủ; font 32/40/44px, không clip/overlap, focus `1 → 2 → 5 → 4 → 1` |
+| Static | **PASS** toàn bộ runner | Ruff không cache, compile Python không bytecode, cú pháp JS/CJS/shell và parse workflow YAML; số lệnh trong `static-summary.json` |
+
+**Điểm dở đã xác minh:** log `regression-1` trước đó dừng ở `ha_runtime` trên cả hai Core vì helper đòi `connected` cho mọi HTTP 200, kể cả snapshot offline sau timeout. Source khi tiếp tục đã tách `ha_monitor` khỏi payload Monitor, đối chiếu observation với Runtime và kiểm tra `ha_cache.online` đúng semantics. Lượt chạy mới vượt qua timeout, reconnect, unload và HA-first restart, giữ đủ 62 kiểm tra; không sửa production logic hoặc bỏ assertion để tạo PASS trong lượt tiếp tục này.
+
+**Connectivity và rest là hai component:** ZIP HA chỉ sửa hiển thị/provenance kết nối; timer nghỉ bền nằm trong Monitor 1.3.5. `0` tắt tự refresh, không phải nghỉ 0 phút. Hết deadline không tự cấp quyền nếu clock/readiness/quan sát/ACK hoặc daily/manual/sleep/disabled/Parent Free còn chặn. UI candidate được thử regression cục bộ; inventory của gói Monitor chính thức vẫn nhắm **App đã công bố 1.3.0**, không dùng UI candidate thay thế. Xem [hướng dẫn hai component](REST-AND-CONNECTIVITY-1.3.5.md).
+
+**Evidence và giới hạn:** browser summary ở `browser-evidence.json`; kết quả secret hygiene/fingerprint được ghi riêng trong `verification-summary.json` cùng thư mục log. Console panel không có error; UI tích hợp có HTTP 403/503 của negative tests và favicon chưa được fixture phục vụ, không dùng các phản hồi dự kiến đó làm lỗi production. Python chỉ mở socket loopback; Node dùng Luna/clock/storage giả. Temp/cache/log ở checkout, `-B`, không cài dependency. Không cộng các kiểm tra có nhãn thành tổng unittest giả.
+
+**Chưa thực hiện:** commit/merge/push/tag, build asset phát hành ra đĩa, CI Linux/đối chiếu byte Windows–Linux, public download/hash verification và nghiệm thu TV/HAOS. Không kết nối production, deploy/reload/restart, unlock/relock hoặc đổi PIN/pairing/quota/usage/session/policy trên thiết bị. Kết quả mô phỏng không chứng minh cold boot/standby/wake hoặc daily reset thật. Chỉ kết luận **local regression PASS; release/production còn chờ**, không tuyên bố 1.3.5 đã công bố.
+
+---
+
+## Lịch sử · TV Time Watch 1.3.4
 
 **30/12/2026 · Baseline `6825983bfa1dd4603eb02174f43928b14f187552` (v1.3.3), branch `fix/ha-tv-power-state-1.3.4`.** Full regression trước nâng version và lượt chạy lại trên metadata **HA 1.3.4 đều PASS**, gồm cả hai Core; log cuối giữ riêng trong `.test-data/ha-1.3.4/final/`. Không dùng kết quả lịch sử 1.3.3 bên dưới thay cho lượt chạy mới. Không triển khai production.
 

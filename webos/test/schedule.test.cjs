@@ -93,11 +93,12 @@ test("shared bonus can unlock both caps, reset re-locks; reset day preserves a m
   assert.equal(a.status().lock_reason,"manual");assert.equal(a.status().used_seconds_today,0);
   assert.equal(a.status().session_used_seconds,0);assert.equal(a.status().extra_seconds,0);
 });
-for(const [name,row,reset] of [["Home",fg(HOME),true],["PIN",fg(APP),true],["standby",{source:"gap",standby:true},true],
+for(const [name,row,reset] of [["Home",fg(HOME),true],["PIN",fg(APP),true],["standby",{source:"gap",standby:true},false],
   ["unknown",{source:"gap"},false],["missing foreground",fg("none"),false],["counted",fg(YT),false]])test(`gap boundary: ${name}`,()=>{
   const a=rig({session_limit_seconds:1,session_gap_minutes:1});a.step(0,shot());a.step(1000,row);
   a.step(60999);assert.equal(a.status().session_used_seconds,1);a.step(61000);
   assert.equal(a.status().session_used_seconds,reset?0:1);assert.equal(a.status().used_seconds_today,1);
+  if(name==="standby") {a.step(62000,shot(HOME,false));assert.equal(a.status().session_used_seconds,0);}
 });
 test("gap is continuous; disabling gap prevents automatic resets",()=>{
   const a=rig();a.step(0,shot());a.step(1000,fg(HOME));a.step(290000,fg(YT));a.step(295000,fg(HOME));a.step(300001);

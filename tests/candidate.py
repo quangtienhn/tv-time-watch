@@ -17,7 +17,7 @@ def main():
     fingerprint, assets, monitor = candidate.build()
     assert (fingerprint, assets, monitor) == candidate.build()
     manifest = json.loads(assets["candidate-manifest.json"])
-    assert manifest["candidate"] and manifest["published"] is False and not manifest["policyCodeChanged"]
+    assert manifest["candidate"] and manifest["published"] is False and manifest["policyCodeChanged"] is True
     assert manifest["contentSha256"] == fingerprint
     for name, meta in manifest["assets"].items():
         assert meta == {"bytes":len(assets[name]), "sha256":sha(assets[name])}

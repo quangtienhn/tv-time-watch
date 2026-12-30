@@ -108,6 +108,7 @@ function validate(s) {
       s.policy_version!==3 || !natural(s.parent_free_until) || s.parent_free_until>s.verified_utc+10800000 ||
       (s.wallpaper != null && (typeof s.wallpaper!=="string" || !/^[0-9a-f]{24}$/.test(s.wallpaper))) ||
       !natural(s.warnings) || s.warnings>3 || typeof s.clock_held!=="boolean" ||
+      (s.rest_until!==undefined && (!natural(s.rest_until) || s.rest_until>s.verified_utc+3600000)) ||
       s.daily_quota_seconds!==s.daily_quota_weekday_seconds || s.session_limit_seconds!==s.session_limit_weekday_seconds ||
       (s.apps !== undefined && !validStoredApps(s.apps)) ||
       !Object.entries(settings).every(([k, check]) => check(s[k])) || !validVerifier(s.pin) || s.recovery ||
@@ -193,15 +194,43 @@ function apply(s, c, now) {
 function ledger(state, save, log, notify=()=>{}) {
   const s = state.recovery ? {...state} : validate({...state});
   let previous, dirty = false, renewAt = Infinity, trusted, mustSave = false;
-  let restStart, notice, noticeUntil=0,previousLeft;
+  let restStart, notice, noticeUntil=0,previousLeft,restVerified=false,restBlock;
+  const blockers=()=>[!trusted&&"calendar",!s.enabled&&"management_disabled",s.manual_lock&&"manual",
+    !daily(s)&&"daily_quota",sleeping(s)&&"sleep",free(s)&&"parent_free",!restVerified&&"observation"].filter(Boolean);
+  function beginRest() {
+    if(trusted && s.enabled && s.session_ms && !session(s) && s.session_gap_minutes && !s.rest_until) {
+      s.rest_until=s.verified_utc+s.session_gap_minutes*60000;mustSave=true;
+      log("session_rest_started");
+    }
+  }
+  function restStatus() {
+    const until=s.rest_until || (restStart===undefined?0:restStart+s.session_gap_minutes*60000);
+    const left=until?Math.max(0,Math.ceil((until-s.verified_utc)/1000)):0;
+    return {state:!s.session_gap_minutes?"disabled":!until?"idle":left?"resting":"waiting",
+      remaining_seconds:left,until,blocked_by:until?blockers():[]};
+  }
   function announce(text) {
     notice=text;noticeUntil=previous.ms+12000;
     try {notify(text);} catch {log("warning_unavailable");}
   }
-  function observe(now,rest,watching,awake) {
+  function observe(now,rest,watching,awake,confirmed=awake) {
     if(s.recovery)return;
+    restVerified=!!(rest && confirmed);
+    // Exhaustion is a durable policy transition, unlike an idle observation.
+    // Reader loss may defer eligibility, but must not restart its cooldown.
+    if(restVerified)beginRest();
     if(!rest || !trusted || !s.enabled || !s.session_ms || !s.session_gap_minutes)restStart=undefined;
     else restStart??=s.verified_utc;
+    const until=s.rest_until || (restStart===undefined?0:restStart+s.session_gap_minutes*60000);
+    if(until && trusted && s.verified_utc>=until) {
+      const blocked=blockers();
+      if(!blocked.length) {
+        s.session_ms=s.warnings=0;s.rest_until=0;restStart=undefined;mustSave=true;restBlock=undefined;
+        s.applied++;calculate(s);log("session_gap");announce("Đã bắt đầu phiên mới sau thời gian nghỉ.");
+      } else if(restBlock!==blocked.join(",")) {
+        restBlock=blocked.join(",");log("session_rest_waiting",{blockers:restBlock});
+      }
+    }
     if(!trusted || !s.enabled || s.locked || free(s) || !awake)return;
     const untilSleep=s.sleep_enabled && s.sleep_start!==s.sleep_end ?
       (minute(s.sleep_start)*60000-localMs(s)+DAY)%DAY : Infinity;
@@ -310,30 +339,31 @@ function ledger(state, save, log, notify=()=>{}) {
     if(trusted && s.parent_free_until && t>=s.parent_free_until) {
       s.parent_free_until=0;mustSave=true;
     }
-    if(restStart!==undefined && trusted && s.session_gap_minutes && t-restStart>=s.session_gap_minutes*60000) {
-      s.session_ms=s.warnings=0;mustSave=true;restStart=undefined;
-      if(oldReason!=="session_limit")s.applied++;
-      log("session_gap");announce("Đã bắt đầu phiên mới sau thời gian nghỉ.");
-    }
     calculate(s);
     if((oldReason!==s.lock_reason || wasFree!==free(s)) && !reset && !expired.length){
       s.applied++;mustSave=true;
     }
     if (command && command.version === s.applied && validCommand(command,s)) {
       apply(s, command, now);
-      if(command.op==="configure" && Object.hasOwn(command.value,"session_gap_minutes"))restStart=undefined;
+      if(command.op==="configure" && Object.hasOwn(command.value,"session_gap_minutes")) {
+        restStart=undefined;s.rest_until=0;restBlock=undefined;
+      }
       dirty = mustSave = true;
       command.accepted = true;
     }
     if (reset || beforeBoot !== s.anchor.boot || expired.length) mustSave = true;
+    if(!s.enabled || !s.session_gap_minutes || session(s)>0) {
+      if(s.rest_until){s.rest_until=0;mustSave=true;}
+    } else if(expired.length || command?.accepted)beginRest();
     for (const reason of expired) log("quota_expired", {reason});
     if (reset) log("daily_reset", {date: s.last_reset_date});
   }
   const nextTick = watching => Math.min(1000, watching?remaining(s):Infinity, renewAt - previous.ms,
     free(s)?s.parent_free_until-s.verified_utc:Infinity,
-    restStart!==undefined?restStart+s.session_gap_minutes*60000-s.verified_utc:Infinity,
+    (s.rest_until || (restStart===undefined?0:restStart+s.session_gap_minutes*60000))>s.verified_utc ?
+      (s.rest_until || restStart+s.session_gap_minutes*60000)-s.verified_utc : Infinity,
     s.sleep_enabled?60000-localMs(s)%60000:Infinity);
-  return {state: s, advance, observe, commit, trusted: () => trusted, nextTick,
+  return {state: s, advance, observe, commit, trusted: () => trusted, nextTick, restStatus,
     notice:()=>previous?.ms<noticeUntil?notice:null};
 }
 

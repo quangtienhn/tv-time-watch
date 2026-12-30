@@ -1,5 +1,9 @@
 # Nâng TV Time Watch và quay lui
 
+## 1.3.5 — HA và Monitor nâng riêng
+
+Đọc [hướng dẫn 1.3.5](REST-AND-CONNECTIVITY-1.3.5.md). **HA ZIP không cập nhật Monitor; cần Monitor 1.3.5 và hook khớp inventory để sửa rest.** App chính thức 1.3.0 không đổi; không cài lại IPK hoặc reset/ghép lại. Chưa có live validation; chỉ người dùng tự bảo trì sau review. Các bước HA-only 1.3.4 bên dưới giữ để tham khảo lịch sử.
+
 ## Home Assistant 1.3.0 / 1.3.1 / 1.3.2 / 1.3.3 → 1.3.4
 
 **Chỉ nâng tích hợp HA.** Giữ nguyên App, Monitor và hook 1.3.0 trên TV. Không cần ghép lại hay chuyển đổi dữ liệu.

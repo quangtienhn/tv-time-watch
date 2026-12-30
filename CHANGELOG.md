@@ -1,5 +1,11 @@
 # TV Time Watch · Lịch sử phát hành
 
+## [1.3.5](RELEASE-NOTES.md) · Monitor connectivity và durable session rest
+
+- HA Overview tách connectivity có thời hạn bằng chứng khỏi power, health/readiness/tracking/degraded, management và cache/stale. Không suy ON/OFF hoặc current app từ kết nối/cache.
+- Monitor 1.3.5 lưu deadline rest cho phiên hết quota, reevaluate sau reconnect/restart/readiness thay vì mất timer và chờ lại. Guard daily/manual/sleep/disabled/Parent Free/clock/enforcement trước refresh, giữ day usage/bonus/PIN/pairing; `0` vẫn tắt auto-refresh.
+- Thêm regression red→green qua actual watcher/controller mất ACK, persistent restart và expiry/blockers. HA ZIP và Monitor tar/hook độc lập; App chính thức 1.3.0 không đổi. Không deploy production. [Chi tiết](REST-AND-CONNECTIVITY-1.3.5.md).
+
 ## [1.3.4](RELEASE-NOTES.md) · Correct TV power-state display
 
 - Tách power/connectivity/management: Monitor không có power state; ON/OFF chỉ từ `binary_sensor` loại power được chọn rõ. Không có nguồn, unknown/unavailable hoặc restored thì chưa xác minh, không suy từ timeout/ping/media_player.

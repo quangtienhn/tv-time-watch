@@ -91,6 +91,7 @@ async function run() {
   await fixture("offline"); d.dispatchEvent(new Event("visibilitychange")); await wait("Offline screen",()=>$("badge").textContent==="Mất kết nối");
   await fixture("online"); d.dispatchEvent(new Event("visibilitychange")); await wait("Reconnect",()=>$("badge").textContent==="Đang khóa");
   panel.hass={user:{id:"local-test",is_admin:true},themes:{darkMode:true},callApi:async(op,name,body)=>({...await fixture(op,body),
+    ha_monitor:{state:"connected",reason:"validated_response",checked_at:new Date().toISOString(),age_ms:0,valid_for_ms:20000},
     ha_tv:{power:"on",source:"binary_sensor.fixture_tv_power",updated_at:new Date().toISOString(),evidence:"configured_power_sensor",reason:null}})};
   const field = id=>panel.shadowRoot.getElementById(id);
   await wait("HA status",()=>!panel.busy && field("status").textContent==="TV đang bật" && field("detail").textContent.includes("Quản lý đang khóa"));
