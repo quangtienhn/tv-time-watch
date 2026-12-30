@@ -169,7 +169,7 @@ const layout = `<style>
 <main lang="vi">
   <section class="card summary wide" aria-labelledby="overview">
     <div><h2 id="overview">Tổng quan</h2><div id="status" role="status">Đang kết nối…</div><p id="detail"></p>
-      <p id="sync" role="status"></p>
+      <p id="powerSource"></p><p id="sync" role="status"></p>
       <div id="pendingConfig" role="group" aria-label="Cấu hình chờ đồng bộ"></div>
       <p id="freePill" hidden></p><p id="notice"></p></div>
     ${clock("session", "Còn trong phiên")}${clock("daily", "Còn hôm nay")}
@@ -202,7 +202,7 @@ const layout = `<style>
     <h2 id="appsTitle">${icon("M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z")}Ứng dụng tính giờ</h2>
     <p id="legacy" hidden>TV không trả về danh sách ứng dụng. Kiểm tra phiên bản ứng dụng và bộ theo dõi TV Time Watch trên TV.</p>
     <div id="appEditor" hidden>
-      <div class="current">${icon("M3 4h18v13H3zM8 21h8M12 17v4")}<div><p>Đang hiển thị trên TV</p><strong id="foreground"></strong><code id="foregroundId"></code><p id="tracking"></p><p id="managed"></p></div>
+      <div class="current">${icon("M3 4h18v13H3zM8 21h8M12 17v4")}<div><p id="foregroundLabel">Ứng dụng Monitor ghi nhận</p><strong id="foreground"></strong><code id="foregroundId"></code><p id="tracking"></p><p id="managed"></p><p id="lastForeground"></p></div>
         <div class="choices"><button id="detect">Phát hiện ngay</button><button id="addCurrent" hidden>Thêm vào bản nháp</button>
           <button id="addSave" class="primary" hidden>Thêm và lưu</button></div></div>
       <p>Các ứng dụng đang bật dùng chung thời gian mỗi phiên và mỗi ngày.</p>
@@ -264,6 +264,10 @@ const READ_TIMEOUT = 9000;
 // A successful policy read and webOS discovery have different lifecycles.
 const usable = s => !!(s?.version && s.lock_reason!=="recovery" && s.calendar);
 const appKnown = s => !!(s?.ready && s.foreground);
+// HA-only, explicitly configured evidence. Monitor readiness is NOT TV power.
+const tvPower = s => s?.ha_tv?.evidence==="configured_power_sensor" &&
+  /^binary_sensor\.[a-z0-9_]+$/.test(s.ha_tv.source || "") &&
+  Number.isFinite(Date.parse(s.ha_tv.updated_at)) && ["on","off"].includes(s.ha_tv.power) ? s.ha_tv.power : "unknown";
 const hex = bytes => Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, "0")).join("");
 
 // Immediate feedback only. The monitor also checks installed app metadata.
@@ -419,7 +423,7 @@ class TVTimeWatchPanel extends HTMLElement {
     this.$("detected").replaceChildren();
     this.suggestions = null;
     this.$("appEditor").hidden = this.$("legacy").hidden = true;
-    for (const id of ["foreground", "foregroundId", "tracking", "appCount", "managed", "notice", "freePill", "quick", "sync", "pendingConfig"]) this.$(id).textContent = "";
+    for (const id of ["foreground", "foregroundId", "foregroundLabel", "lastForeground", "powerSource", "tracking", "appCount", "managed", "notice", "freePill", "quick", "sync", "pendingConfig"]) this.$(id).textContent = "";
     this.$("freePill").hidden=true;
     for (const el of this.shadowRoot.querySelectorAll("input,select")) el.value = "";
     this.status("Đang kết nối…", "", "");
@@ -439,8 +443,8 @@ class TVTimeWatchPanel extends HTMLElement {
     this.$("reload").setAttribute("aria-busy",String(!!this.refreshing));
     if (!blocked) {
       const full = this.draftApps.length >= 12;
-      this.$("scan").disabled=this.scanning || !s.ready || s.capabilities?.appCatalog!==1;
-      this.$("addSave").disabled=full || this.editing || this.editingApps || s.locked || !appKnown(s) || !!this.selection?.size;
+      this.$("scan").disabled=this.scanning || !s.ready || tvPower(s)==="off" || s.capabilities?.appCatalog!==1;
+      this.$("addSave").disabled=full || this.editing || this.editingApps || s.locked || !appKnown(s) || tvPower(s)!=="on" || !!this.selection?.size;
       this.$("parent_free").disabled=!s.calendar || s.manual_lock;
       this.$("duration").disabled=!!s.parent_free;
       this.$("upload").disabled=this.$("removePhoto").disabled=this.editing || !this.ha?.fetchWithAuth;
@@ -451,7 +455,7 @@ class TVTimeWatchPanel extends HTMLElement {
       }
       this.$("applyScan").disabled=!this.selection?.size;
       this.$("addApp").disabled = full || !s.apps;
-      this.$("addCurrent").disabled = full || !s.apps || !appKnown(s);
+      this.$("addCurrent").disabled = full || !s.apps || !appKnown(s) || tvPower(s)!=="on";
       for (const b of this.$("detected").children) if (b.tagName === "BUTTON") b.disabled = full || !s.apps;
       this.$("saveApps").disabled = !this.editingApps || !s.apps || !s.ready;
       this.$("new_session").disabled = s.manual_lock || (s.daily_quota_seconds!==0 && !s.remaining_seconds);
@@ -477,6 +481,8 @@ class TVTimeWatchPanel extends HTMLElement {
       }
       for(const b of this.$("pendingConfig").querySelectorAll("button"))b.disabled=this.offline;
     }
+    this.$("detect").hidden=tvPower(s)==="off";
+    this.$("detect").textContent=tvPower(s)==="on" ? "Phát hiện ngay" : "Đọc lại Monitor";
   }
   newApp(id) {
     const title=this.catalog?.items.find(a=>a.id===id)?.title || (this.state.foreground===id && this.state.foreground_name);
@@ -518,7 +524,7 @@ class TVTimeWatchPanel extends HTMLElement {
     try {
       const result=await this.ha.callApi("GET","tv_time_watch/apps");
       if (ticket!==this.scanTicket) return;
-      if (this.offline || !this.state?.ready || result.instance!==this.state.instance || result.schema!==1) throw Error();
+      if (this.offline || !this.state?.ready || tvPower(this.state)==="off" || result.instance!==this.state.instance || result.schema!==1) throw Error();
       this.catalog={...result,items:result.items.filter(a=>selectable(a.id))}; this.scannedAt=performance.now();
       this.scanAge();
       if (!this.catalog.items.length) return $("scanError").textContent="Không tìm thấy ứng dụng phù hợp.";
@@ -526,7 +532,8 @@ class TVTimeWatchPanel extends HTMLElement {
         const label=document.createElement("label"), box=document.createElement("input"), name=document.createElement("span"), code=document.createElement("code");
         box.type="checkbox"; box.value=a.id;
         if (!a.selectable || !a.title) box.dataset.blocked="true";
-        name.textContent=(a.title || "Chưa rõ tên")+(a.id===this.state.foreground?" · Đang hiển thị":"")+(box.dataset.blocked?" · Chưa xác minh":"");
+        name.textContent=(a.title || "Chưa rõ tên")+(a.id===this.state.foreground ?
+          tvPower(this.state)==="on" ? " · Đang hiển thị" : " · Monitor ghi nhận" : "")+(box.dataset.blocked?" · Chưa xác minh":"");
         code.textContent=a.id; name.append(code);
         const symbol=document.createElement("b");symbol.setAttribute("aria-hidden","true");symbol.textContent=Array.from(a.title||"?")[0].toUpperCase();
         label.append(box,symbol,name); $("results").append(label);
@@ -589,16 +596,20 @@ class TVTimeWatchPanel extends HTMLElement {
     const $ = this.$, s = this.state, id = s.foreground;
     const current = s.apps.find(a => a.id === id);
     const title=current?.name || s.foreground_name || this.catalog?.items.find(a=>a.id===id)?.title;
-    const known = usable(s) && appKnown(s) && (!this.offline || !!s.ha_cache);
-    $("foreground").textContent = known ? title || id : "Chưa xác định";
-    $("foregroundId").textContent = known && title && title !== id ? id : "";
-    $("managed").textContent = !known ? "" : current ? (current.track?"Đang được quản lý":"Đã thêm · Đang tắt") :
+    const power=tvPower(s), recorded=usable(s) && !!id;
+    const active=recorded && !this.offline && appKnown(s) && power==="on";
+    $("foregroundLabel").textContent=active ? "Đang hiển thị trên TV" : recorded ? "Ứng dụng lần cuối ghi nhận" : "Ứng dụng Monitor ghi nhận";
+    $("foreground").textContent=power==="off" ? "TV đang tắt — không có ứng dụng đang chạy" : recorded ? title || id : "Chưa xác định";
+    $("foregroundId").textContent=power!=="off" && recorded && title && title!==id ? id : "";
+    $("lastForeground").textContent=power==="off" && recorded ? `Lần cuối Monitor ghi nhận: ${title || id}. Không phải ứng dụng đang chạy.` : "";
+    $("managed").textContent = !active ? "" : current ? (current.track?"Đang được quản lý":"Đã thêm · Đang tắt") :
       s.selectable && selectable(id) ? "Chưa quản lý" : "Không thể chọn màn hình này";
-    $("tracking").textContent = this.offline ? "Lần đọc gần nhất · Không phải trạng thái trực tiếp" : !known ? "Chờ TV xác nhận ứng dụng" : s.tracking ? "Đang tính giờ" :
+    $("tracking").textContent = power==="off" ? "Không coi app cũ là đang active; quota/usage của Monitor được giữ nguyên." :
+      this.offline ? "Lần cuối ghi nhận · Không phải trạng thái trực tiếp" : power==="unknown" ? "Chưa xác minh nguồn TV · Không khẳng định ứng dụng đang chạy" : !active ? "Chờ Monitor xác nhận ứng dụng" : s.tracking ? "Đang tính giờ" :
       !s.enabled ? "Đã tạm tắt quản lý" : !current?.track ? "Không tính giờ" : s.locked ? "Đã khóa" : "Đang chờ xác nhận";
-    $("addCurrent").hidden = !known || !s.selectable || !selectable(id) || this.draftApps.some(a => a.id === id);
+    $("addCurrent").hidden = !active || !s.selectable || !selectable(id) || this.draftApps.some(a => a.id === id);
     $("addSave").hidden=$("addCurrent").hidden || this.editingApps || this.editing || s.locked;
-    const options = (known ? s.detected || [] : []).filter(item => selectable(item) && item !== id && !this.draftApps.some(a => a.id === item));
+    const options = (active ? s.detected || [] : []).filter(item => selectable(item) && item !== id && !this.draftApps.some(a => a.id === item));
     if (this.suggestions !== options.join(",")) {
       this.suggestions = options.join(",");
       $("detected").hidden = !options.length;
@@ -622,6 +633,26 @@ class TVTimeWatchPanel extends HTMLElement {
     el.dataset.mode = mode;
     this.$("detail").textContent = detail;
   }
+  overview() {
+    const s=this.state;if(!s)return;
+    const power=tvPower(s),source=s.ha_tv?.source;
+    this.$("powerSource").textContent=power!=="unknown" ? `Nguồn TV: ${source} · ${new Date(s.ha_tv.updated_at).toLocaleString("vi-VN")}` :
+      source ? `Nguồn TV chưa xác minh: ${source}. Không suy ra ON/OFF từ kết nối Monitor.` :
+        "Monitor không cung cấp nguồn TV. Chọn cảm biến power đã xác minh trong Configure; hiện không xác định ON/OFF.";
+    const policy=!s.enabled ? "Quản lý đã tạm tắt" : s.locked ? "Quản lý đang khóa" : "Quản lý đang bật";
+    const reason={sleep:`Giờ ngủ đến ${s.sleep_end}`,session_limit:"Đã hết giờ của phiên",daily_quota:"Hết giờ hôm nay",manual:"Đang khóa thủ công"}[s.lock_reason];
+    if(power==="off" && usable(s)) {
+      this.status("TV đã tắt",`${policy}. ${this.offline ? "Monitor mất kết nối; hiển thị snapshot cuối." : "Monitor vẫn phản hồi."} Quota/usage được giữ nguyên.`,"");
+    } else if(this.offline) {
+      this.status("Mất kết nối",`${policy}. Dữ liệu lần cuối ghi nhận, không phải trạng thái trực tiếp; không kết luận TV đã tắt.`,"warn");
+    } else if(!usable(s)) {
+      this.status("Cần kiểm tra",!s.calendar ? "Giờ TV chưa được xác minh. Không nội suy thời gian." : "Cần khôi phục dữ liệu trên TV.","warn");
+    } else {
+      const observation=!s.ready ? "Monitor đã phản hồi; chưa xác minh ứng dụng." : s.degraded ? "Monitor báo suy giảm quan sát hoặc thực thi." : "Monitor đang kết nối.";
+      this.status(power==="on" ? "TV đang bật" : "Chưa xác minh TV",`${policy}${reason ? " · "+reason : ""}. ${observation} phút:giây`,
+        s.degraded || !s.ready || s.locked ? "warn" : power==="on" ? "ok" : "");
+    }
+  }
   meter(id, left, used, limit, extra = 0) {
     const $ = this.$;
     $(id).textContent = limit ? fmt(Math.ceil(left)) : limit===0 ? "∞" : "—";
@@ -639,7 +670,7 @@ class TVTimeWatchPanel extends HTMLElement {
     if (this.sampleAt == null || (this.offline && !s?.ha_cache) || !usable(s)) return;
     // Interpolate one confirmed sample for display only. Never change s, infer
     // an unlock/reset, or count past the first finite limit or free period.
-    const elapsed=this.offline ? 0 : Math.max(0, Math.min(now-this.sampleAt,this.pollMs)/1000);
+    const elapsed=this.offline || tvPower(s)==="off" ? 0 : Math.max(0, Math.min(now-this.sampleAt,this.pollMs)/1000);
     const delta=s.ready && s.tracking && s.enabled && !s.locked && !s.parent_free ? Math.min(elapsed,
       s.session_limit_seconds ? s.session_remaining_seconds : Infinity,
       s.daily_quota_seconds ? s.remaining_seconds : Infinity) : 0;
@@ -674,7 +705,7 @@ class TVTimeWatchPanel extends HTMLElement {
       return;
     }
     this.state = s;
-    if (refresh || old?.instance!==s.instance || !usable(s) || !s.ready || !s.apps || this.offline) this.clearCatalog();
+    if (refresh || old?.instance!==s.instance || !usable(s) || !s.ready || !s.apps || this.offline || tvPower(s)==="off") this.clearCatalog();
     this.scanAge();
     $("legacy").hidden = !!s.apps;
     $("appEditor").hidden = !s.apps;
@@ -686,20 +717,12 @@ class TVTimeWatchPanel extends HTMLElement {
       this.draftApps = (s.ha_cache?.pending.apps?.value || s.apps).map(a => ({...a}));
       this.drawApps();
     } else this.appStatus();
-    const reason = {sleep:`Giờ ngủ đến ${s.sleep_end}`,session_limit:"Đã hết giờ của phiên", daily_quota:"Hết giờ hôm nay. Cấp thêm hoặc đặt lại ngày.", manual:"Đang khóa thủ công"}[s.lock_reason];
     if (!usable(s)) {
       this.pauseDisplay();
       const detail=!s.calendar ? "Giờ TV chưa được xác minh. Không nội suy thời gian." : "Cần khôi phục dữ liệu trên TV.";
       this.status("Cần kiểm tra",detail,"warn");
     } else {
       this.sampleAt=now-age;
-      const detail = !s.enabled ? "Tạm ngừng tính giờ" : reason || (s.tracking && s.ready ? "Đang tính giờ xem" : "Chưa tính giờ xem");
-      const observation = !s.ready ? " · Monitor đã phản hồi; webOS đang chờ đồng bộ ứng dụng. Chỉ hiển thị số TV xác nhận." :
-        s.degraded ? " · Monitor báo suy giảm quan sát hoặc thực thi; hạn mức là mẫu vừa đọc từ TV." :
-        s.apps && !s.foreground ? " · Chưa xác định ứng dụng; vẫn đọc được chính sách từ Monitor." : "";
-      this.status(!s.enabled ? "Đã tắt" : s.locked ? "Đã khóa" : "Đang bật", `${detail} · phút:giây`,
-        s.degraded || !s.ready || (s.enabled && s.locked) ? "warn" : s.enabled ? "ok" : "");
-      $("detail").textContent+=observation;
       this.displayTime(now);
     }
     $("notice").textContent=s.protocol!==3 ? "Chỉ đọc. Cần nâng bộ TV Time Watch trên TV lên 1.3.0." : s.notice || "";
@@ -743,12 +766,12 @@ class TVTimeWatchPanel extends HTMLElement {
   }
 
   syncStatus() {
+    this.overview();
     const s=this.state, meta=s?.ha_cache;
     if(!meta)return;
     const pending=Object.entries(meta.pending), failed=pending.some(([,p])=>p.phase!=="queued");
     const stamp=meta.updated_at ? new Date(meta.updated_at).toLocaleString("vi-VN") : "chưa có";
-    if(this.offline)this.status("Mất kết nối",`Đang hiển thị dữ liệu lần đọc gần nhất · ${stamp}. Không đếm tiếp.`,"warn");
-    this.$("sync").textContent=(failed?"Đồng bộ thất bại — cần kiểm tra từng field.":pending.length?"Đang chờ đồng bộ.":meta.sync==="synced"?"Đồng bộ thành công.":"Đã đọc từ TV.")+` Cập nhật lần cuối ${stamp}.`;
+    this.$("sync").textContent=(failed?"Đồng bộ thất bại — cần kiểm tra từng field.":pending.length?"Đang chờ đồng bộ.":this.offline?"Snapshot lần cuối ghi nhận.":meta.sync==="synced"?"Đồng bộ thành công.":"Đã đọc từ TV.")+` Cập nhật lần cuối ${stamp}.`;
     const box=this.$("pendingConfig");box.replaceChildren();
     for(const [key,p] of pending) {
       const row=document.createElement("div"), label=document.createElement("p");
@@ -791,6 +814,7 @@ class TVTimeWatchPanel extends HTMLElement {
   }
   disconnected(message) {
     this.offline=true;
+    if(this.state)this.state={...this.state,ha_tv:{...this.state.ha_tv,power:"unknown",evidence:"unverified",reason:"ha_unreachable"}};
     if(this.state?.ha_cache) {
       this.state={...this.state,ha_cache:{...this.state.ha_cache,online:false}};
       this.clearCatalog();this.clearPin();this.displayTime(performance.now());
@@ -802,6 +826,7 @@ class TVTimeWatchPanel extends HTMLElement {
     this.$("notice").textContent="";
     this.$("sync").textContent="";
     this.status("Mất kết nối",message,"warn");
+    if(this.state)this.overview();
     this.controls();
   }
   async load(refresh = false, automatic = false) {

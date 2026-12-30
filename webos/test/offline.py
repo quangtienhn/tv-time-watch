@@ -72,7 +72,9 @@ async def exercise(bridge, wire):
                 require(not offline["ha_cache"]["online"] and offline["ha_cache"]["stale"] and offline["ha_cache"]["source"] == "cache"
                         and offline["ha_cache"]["updated_at"] == fresh["ha_cache"]["updated_at"]
                         and offline["session_remaining_seconds"] == fresh["session_remaining_seconds"]
-                        and state("foreground").state == fresh["foreground"] and state("remaining_seconds").attributes["last_known"],
+                        and state("foreground").state == state("tracking").state == "unavailable"
+                        and offline["foreground"] == runtime.cache.snapshot["foreground"] == fresh["foreground"]
+                        and state("remaining_seconds").attributes["last_known"],
                         "offline UI/entities retain timestamped last-known policy and app, not live data")
                 before = list(wire)
                 apps = [{"id":"youtube.leanback.v4", "name":"YouTube", "track":True},

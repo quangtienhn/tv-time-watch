@@ -90,10 +90,11 @@ async function run() {
   enter(next); await wait("New PIN",()=>!$("admin").hidden); press(461); check("Back signs out",$("admin").hidden);
   await fixture("offline"); d.dispatchEvent(new Event("visibilitychange")); await wait("Offline screen",()=>$("badge").textContent==="Mất kết nối");
   await fixture("online"); d.dispatchEvent(new Event("visibilitychange")); await wait("Reconnect",()=>$("badge").textContent==="Đang khóa");
-  panel.hass={user:{id:"local-test",is_admin:true},themes:{darkMode:true},callApi:(op,name,body)=>fixture(op,body)};
+  panel.hass={user:{id:"local-test",is_admin:true},themes:{darkMode:true},callApi:async(op,name,body)=>({...await fixture(op,body),
+    ha_tv:{power:"on",source:"binary_sensor.fixture_tv_power",updated_at:new Date().toISOString(),evidence:"configured_power_sensor",reason:null}})};
   const field = id=>panel.shadowRoot.getElementById(id);
-  await wait("HA status",()=>!panel.busy && field("status").textContent==="Đã khóa");
-  field("unlock").click(); await wait("HA unlock",()=>!panel.busy && field("status").textContent==="Đang bật");
+  await wait("HA status",()=>!panel.busy && field("status").textContent==="TV đang bật" && field("detail").textContent.includes("Quản lý đang khóa"));
+  field("unlock").click(); await wait("HA unlock",()=>!panel.busy && field("status").textContent==="TV đang bật" && field("detail").textContent.includes("Quản lý đang bật"));
   field("grantM").value="5"; field("grant").click(); await wait("HA grant",()=>!panel.busy && panel.state.extra_seconds===300);
   field("message").value="Chờ bố mẹ"; field("message").dispatchEvent(new Event("input"));
   await fixture("POST",{op:"lock",protocol:3,instance:panel.state.instance,version:panel.state.version}); await panel.load();

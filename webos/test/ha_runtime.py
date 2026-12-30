@@ -149,6 +149,8 @@ async def exercise(bridge, tv_first):
                     raise AssertionError(f'HTTP {res.status} expected {status}')
                 value = await res.json()
                 value.pop('ha_cache', None)  # Public cache metadata is verified in offline.py.
+                if status == 200:
+                    assert value.pop('ha_tv') == entry.runtime_data.tv
                 if {'pin', 'salt', 'digest', 'access'} & value.keys():
                     raise AssertionError('sensitive field returned')
                 return value
@@ -239,7 +241,9 @@ async def exercise(bridge, tv_first):
                 reply = await http.post(image_url, headers=headers, data=raw)
                 assert reply.status == status, (reply.status, status)
                 if status == 200:
-                    return await reply.json()
+                    value = await reply.json()
+                    assert value.pop('ha_tv') == entry.runtime_data.tv
+                    return value
 
             await photo(s, b'bad', 403, member)
             await photo(s, b'bad', 400)
@@ -275,7 +279,10 @@ async def exercise(bridge, tv_first):
             require(not s['session_used_seconds'] and s['remaining_seconds']==2400, 'start session over mTLS')
             await bridge.send('offline')
             await request(cmd(s, 'grant', 500), status=503)
-            require(all(hass.states.get(e.entity_id).attributes.get('last_known') for e in entities), 'all retained entities explicitly last-known offline')
+            require(all(hass.states.get(e.entity_id).attributes.get('last_known') for e in entities
+                        if not e.unique_id.endswith(('_foreground','_tracking')))
+                    and sensor('foreground') == sensor('tracking') == 'unavailable',
+                    'offline policy remains last-known; current app/counting are unavailable, not cached active states')
             try:
                 await service('grant', {'minutes':1})
             except HomeAssistantError:

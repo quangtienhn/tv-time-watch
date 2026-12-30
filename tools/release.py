@@ -14,7 +14,7 @@ from archives import APP, SRC, TV, as_json, check, ipk, read, sha, sums
 ROOT = Path(__file__).resolve().parents[1]
 DOMAIN = 'tv_time_watch'
 PREFIX = f'custom_components/{DOMAIN}/'
-VERSION = '1.3.3'
+VERSION = '1.3.4'
 TV_VERSION = '1.3.0'
 TAG = 'v' + VERSION
 REPO = 'https://github.com/quangtienhn/tv-time-watch'
@@ -114,7 +114,7 @@ def build(commit):
     manifest = {
         'name': 'TV Time Watch', 'version': VERSION, 'tag': TAG, 'commit': commit,
         'repository': REPO, 'source': f'{REPO}/tree/{commit}', 'release': f'{REPO}/releases/tag/{TAG}',
-        'cleanInstallRequired': False, 'upgradeFrom': '1.3.2', 'rollback': REPO+'/releases/tag/v1.3.2',
+        'cleanInstallRequired': False, 'upgradeFrom': '1.3.3', 'rollback': REPO+'/releases/tag/v1.3.3',
         'upgradeGuide': f'{REPO}/blob/{commit}/UPDATE-INSTRUCTIONS.md', 'stateSchema': 2, 'protocol': 3,
         'realDeviceAcceptance': 'pending',
         'homeAssistant': {'version': VERSION, 'domain': DOMAIN, 'panel': '/tv-time-watch', 'minimumCore': '2026.10.0'},

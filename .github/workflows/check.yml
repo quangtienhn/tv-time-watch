@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 20
     env:
       PYTHONDONTWRITEBYTECODE: '1'
-      RELEASE_VERSION: '1.3.3'
+      RELEASE_VERSION: '1.3.4'
     steps:
       - uses: actions/checkout@v6
         with:
@@ -34,6 +34,7 @@ jobs:
       - name: Check Python, JavaScript and shell sources
         run: |
           python -m ruff check --no-cache custom_components tests tools webos/test
+          python -B -c "from pathlib import Path; roots=('custom_components','tests','tools','webos/test'); [compile(p.read_bytes(),str(p),'exec') for root in roots for p in Path(root).rglob('*.py')]"
           git ls-files -z '*.js' '*.cjs' | xargs -0 -n1 node --check
           git ls-files -z '*.sh' | xargs -0 -n1 sh -n
       - name: Test app selection, limits, PIN, navigation, standby and recovery
@@ -41,6 +42,7 @@ jobs:
       - name: Test isolated Home Assistant Core, pairing and mutual TLS
         run: |
           python -B tests/flows.py
+          python -B tests/tv_state.py
           python -B webos/test/ha_runtime.py
           python -B webos/test/polling.py
           python -B webos/test/offline.py

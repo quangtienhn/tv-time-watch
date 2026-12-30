@@ -1,15 +1,16 @@
 # Nâng TV Time Watch và quay lui
 
-## Home Assistant 1.3.0 / 1.3.1 / 1.3.2 → 1.3.3
+## Home Assistant 1.3.0 / 1.3.1 / 1.3.2 / 1.3.3 → 1.3.4
 
 **Chỉ nâng tích hợp HA.** Giữ nguyên App, Monitor và hook 1.3.0 trên TV. Không cần ghép lại hay chuyển đổi dữ liệu.
 
-1. Khi bản phát hành đã được công bố, nếu dùng HACS, chọn cập nhật lên 1.3.3. Nếu cài thủ công, tải `tv-time-watch-1.3.3.zip` và `SHA256SUMS` từ [v1.3.3](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.3), đối chiếu SHA-256 của ZIP rồi thay riêng thư mục `/config/custom_components/tv_time_watch/` bằng thư mục cùng tên đã giải nén.
+1. Khi bản phát hành đã được công bố, nếu dùng HACS, chọn cập nhật lên 1.3.4. Nếu cài thủ công, tải `tv-time-watch-1.3.4.zip` và `SHA256SUMS` từ [v1.3.4](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.4), đối chiếu SHA-256 của ZIP rồi thay riêng thư mục `/config/custom_components/tv_time_watch/` bằng thư mục cùng tên đã giải nén.
 2. Giữ nguyên `/config/tv_time_watch/`, `.storage` và mục tích hợp hiện tại. Kiểm tra cấu hình, khởi động lại Core rồi tải lại trang `/tv-time-watch`.
-3. Xác nhận phiên bản tích hợp là 1.3.3. Mở **Configure** để xem chu kỳ đọc TV (mặc định 20 giây). Chọn **Đọc lại từ TV**. Khi offline, kiểm tra nhãn cached/stale và timestamp; số đó không phải dữ liệu live. Cấu hình đang chờ nằm riêng, chỉ trở thành trạng thái đã áp dụng sau xác nhận từ Monitor.
+3. Xác nhận phiên bản tích hợp là 1.3.4. Mở **Configure** để xem chu kỳ đọc TV (mặc định 20 giây) và tùy chọn nguồn. Chỉ chọn `binary_sensor` loại power đã xác minh đúng TV (`on=bật`, `off=tắt`), không ping/kết nối/timeout hoặc media_player tự suy đoán. Không có nguồn hợp lệ thì **Chưa xác minh TV** là đúng, không phải lỗi ghép. Bật/tắt quản lý độc lập với nguồn. Có thể chọn **Ngừng dùng cảm biến nguồn đã chọn** để bỏ nguồn cũ.
 4. Khi có conflict hoặc unknown outcome, đọc trạng thái mới và chọn rõ TV/HA/retry theo từng field. Không gửi lặp bonus/reset/unlock/new session/Parent Free/PIN để thử kết nối. Hãy xử lý pending trước khi dùng các action có tác động.
+5. Chọn **Đọc lại từ TV**, kiểm tra timestamp và nhãn last-known. OFF/offline không được coi app cache là đang chạy; foreground/tracking entity có thể unavailable, nhưng app cuối vẫn trong API/cache để chẩn đoán. Quota/usage/cache không bị xóa. Snapshot offline không phải dữ liệu live; pending chỉ là intent chưa áp dụng. Không có nguồn power vẫn có thể quét khi Monitor sẵn sàng hoặc nhập ID thủ công.
 
-Để quay lui, chọn bản 1.3.2 trong HACS hoặc dùng ZIP HA và checksum của [v1.3.2](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.2), thay đúng thư mục mã và khởi động lại Core. Không xóa `.storage`, hồ sơ ghép hoặc dữ liệu TV. Bản 1.3.2 không đồng bộ intent offline; pending 1.3.3 còn lưu phải được đối chiếu lại khi quay về 1.3.3, không tự coi là đã hủy hoặc đã áp dụng. Các bước nâng cấp TV bên dưới chỉ áp dụng cho bộ cũ, **không áp dụng khi cập nhật HA 1.3.3**.
+Để quay lui, chọn bản 1.3.3 trong HACS hoặc dùng ZIP HA và checksum của [v1.3.3](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.3), thay đúng thư mục mã và tự khởi động lại Core. Không xóa `.storage`, hồ sơ ghép hoặc dữ liệu TV; giữ pending để đối chiếu. Bản 1.3.3 chưa tách nguồn/kết nối/quản lý như 1.3.4, không dùng badge của bản cũ làm bằng chứng power. Nếu hạ tiếp về 1.3.2, bản đó không đồng bộ intent offline: pending còn lưu không được tự coi là đã hủy/áp dụng khi nâng lại. Các bước nâng cấp TV bên dưới chỉ áp dụng cho bộ cũ, **không áp dụng khi cập nhật HA 1.3.4**.
 
 ## Nâng bộ 1.2.0 → 1.3.0 và quay lui
 

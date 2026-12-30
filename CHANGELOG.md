@@ -1,6 +1,13 @@
 # TV Time Watch · Lịch sử phát hành
 
-## [1.3.3](RELEASE-NOTES.md) · Offline snapshot và đồng bộ cấu hình an toàn
+## [1.3.4](RELEASE-NOTES.md) · Correct TV power-state display
+
+- Tách power/connectivity/management: Monitor không có power state; ON/OFF chỉ từ `binary_sensor` loại power được chọn rõ. Không có nguồn, unknown/unavailable hoặc restored thì chưa xác minh, không suy từ timeout/ping/media_player.
+- App last-known không còn dưới nhãn đang chạy. OFF/offline làm entity foreground/tracking unavailable; giữ snapshot, quota, usage, cache và pending configuration.
+- Sửa false-positive responsive 320px do `offsetHeight` của nội dung `<details>` đã đóng. Không đổi CSS hoặc ẩn control để né lỗi; thêm kiểm tra visibility, 13 độ rộng, 2 theme, 6 trạng thái và 4 tổ hợp disclosure. Panel PASS 872 kiểm tra.
+- Regression trên HA Core 2026.10.4/2026.12.3; bổ sung test power-state vào CI. Chỉ ZIP HA, không đổi App/Monitor/hook 1.3.0 hoặc production. Xem [kết quả và giới hạn](TEST-REPORT.md).
+
+## [1.3.3](https://github.com/quangtienhn/tv-time-watch/releases/tag/v1.3.3) · Offline snapshot và đồng bộ cấu hình an toàn
 
 - Snapshot bền vững có timestamp/stale, tách biệt với cấu hình pending từng field; khởi động lại HA khi offline bằng hồ sơ ghép có sẵn.
 - GET mới trước sync, conflict rõ ràng; chỉ clear tự động khi ACK hợp lệ. Lost ACK hoặc interrupted write giữ unknown qua restart, không replay mù; action/PIN/usage không queue.

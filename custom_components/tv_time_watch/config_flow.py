@@ -4,11 +4,13 @@ import probatio as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST
 from homeassistant.core import callback
+from homeassistant.helpers import selector
 
 from . import pairing
 from .client import PairingError, address
 from .const import (
     CONF_POLL_INTERVAL,
+    CONF_POWER_ENTITY,
     CONF_SIDEBAR,
     DEFAULT_POLL_INTERVAL,
     DOMAIN,
@@ -16,6 +18,7 @@ from .const import (
     MIN_POLL_INTERVAL,
     NAME,
 )
+from .entity import valid_power_entity
 
 
 class TVTimeWatchConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -137,10 +140,23 @@ class TVTimeWatchConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class TVTimeWatchOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         options = self.config_entry.options
+        errors = {}
         if user_input is not None:
-            return self.async_create_entry(title="", data={**options, **user_input})
+            clear = user_input.get("clear_power_sensor") is True
+            entity_id = None if clear else user_input.get(CONF_POWER_ENTITY, options.get(CONF_POWER_ENTITY))
+            if entity_id and not valid_power_entity(self.hass, entity_id):
+                errors[CONF_POWER_ENTITY] = "invalid_power_sensor"
+            else:
+                updated = {**options, **user_input}
+                updated.pop("clear_power_sensor", None)
+                if not entity_id:
+                    updated.pop(CONF_POWER_ENTITY, None)
+                return self.async_create_entry(title="", data=updated)
         return self.async_show_form(step_id="init", data_schema=vol.Schema({
             vol.Required(CONF_SIDEBAR, default=options.get(CONF_SIDEBAR, True)): bool,
             vol.Required(CONF_POLL_INTERVAL, default=options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL)):
                 vol.All(vol.Coerce(int), vol.Range(min=MIN_POLL_INTERVAL, max=MAX_POLL_INTERVAL)),
-        }))
+            vol.Optional(CONF_POWER_ENTITY, description={"suggested_value": options.get(CONF_POWER_ENTITY)}):
+                selector.EntitySelector(selector.EntitySelectorConfig(domain="binary_sensor", device_class="power")),
+            vol.Optional("clear_power_sensor", default=False): bool,
+        }), errors=errors)
