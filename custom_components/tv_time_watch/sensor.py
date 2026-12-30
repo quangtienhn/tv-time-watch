@@ -17,7 +17,7 @@ class WatchSensor(MonitorEntity, SensorEntity):
 
     @property
     def native_value(self):
-        data = self.runtime.data or {}
+        data = self.runtime.snapshot or {}
         if self.key in LIMITS and data.get(LIMITS[self.key]) == 0:
             return None
         if self.key == "lock_reason" and self.available:

@@ -14,7 +14,7 @@ from archives import APP, SRC, TV, as_json, check, ipk, read, sha, sums
 ROOT = Path(__file__).resolve().parents[1]
 DOMAIN = 'tv_time_watch'
 PREFIX = f'custom_components/{DOMAIN}/'
-VERSION = '1.3.2'
+VERSION = '1.3.3'
 TV_VERSION = '1.3.0'
 TAG = 'v' + VERSION
 REPO = 'https://github.com/quangtienhn/tv-time-watch'
@@ -29,7 +29,7 @@ TV_HASHES = {
     'inventorySha256': '1149ceb4d20ddf5b35109e667bff04795bb479a897536e2201436ee9e665ac94',
     'uiInventorySha256': '007fc2d4ef2691802fce41ba4e09af596f4c0034f7ee4643473b1bd27d66d3d3',
 }
-RUNTIME = ('__init__.py', 'client.py', 'config_flow.py', 'const.py', 'manifest.json', 'pairing.py', 'panel.js',
+RUNTIME = ('__init__.py', 'cache.py', 'client.py', 'config_flow.py', 'const.py', 'manifest.json', 'pairing.py', 'panel.js',
            'sensor.py', 'binary_sensor.py', 'entity.py', 'services.yaml', 'wallpaper.py',
            'brand/dark_icon.png', 'brand/dark_icon@2x.png',
            'translations/en.json', 'translations/vi.json', 'brand/icon.png', 'brand/icon@2x.png',
@@ -114,7 +114,7 @@ def build(commit):
     manifest = {
         'name': 'TV Time Watch', 'version': VERSION, 'tag': TAG, 'commit': commit,
         'repository': REPO, 'source': f'{REPO}/tree/{commit}', 'release': f'{REPO}/releases/tag/{TAG}',
-        'cleanInstallRequired': False, 'upgradeFrom': '1.3.1', 'rollback': REPO+'/releases/tag/v1.3.1',
+        'cleanInstallRequired': False, 'upgradeFrom': '1.3.2', 'rollback': REPO+'/releases/tag/v1.3.2',
         'upgradeGuide': f'{REPO}/blob/{commit}/UPDATE-INSTRUCTIONS.md', 'stateSchema': 2, 'protocol': 3,
         'realDeviceAcceptance': 'pending',
         'homeAssistant': {'version': VERSION, 'domain': DOMAIN, 'panel': '/tv-time-watch', 'minimumCore': '2026.10.0'},

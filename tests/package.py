@@ -19,7 +19,7 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools'))
 import release as r
-from archives import APP, SRC, TV, archive, portable_gzip, read, sha, sums
+from archives import APP, SRC, TV, archive, as_json, ipk, portable_gzip, read, sha, sums
 
 
 def unpack(data):
@@ -83,19 +83,19 @@ class Packages(unittest.TestCase):
 
     def test_distribution(self):
         self.assertEqual(self.assets, r.build(self.commit))
-        self.assertEqual(set(self.assets), {'tv-time-watch-1.3.2.zip', 'release-manifest.json', 'SHA256SUMS'})
+        self.assertEqual(set(self.assets), {'tv-time-watch-1.3.3.zip', 'release-manifest.json', 'SHA256SUMS'})
         self.assertEqual(self.assets['SHA256SUMS'], sums({k:v for k,v in self.assets.items() if k!='SHA256SUMS'}))
         self.assertEqual(self.meta['commit'], self.commit)
-        self.assertEqual(self.meta['tag'], 'v1.3.2')
-        self.assertEqual(self.meta['version'], '1.3.2')
-        self.assertEqual(self.meta['homeAssistant']['version'], '1.3.2')
+        self.assertEqual(self.meta['tag'], 'v1.3.3')
+        self.assertEqual(self.meta['version'], '1.3.3')
+        self.assertEqual(self.meta['homeAssistant']['version'], '1.3.3')
         self.assertFalse(self.meta['cleanInstallRequired'])
-        self.assertEqual((self.meta['upgradeFrom'], self.meta['stateSchema'], self.meta['protocol']), ('1.3.1',2,3))
-        self.assertEqual(self.meta['rollback'], r.REPO+'/releases/tag/v1.3.1')
+        self.assertEqual((self.meta['upgradeFrom'], self.meta['stateSchema'], self.meta['protocol']), ('1.3.2',2,3))
+        self.assertEqual(self.meta['rollback'], r.REPO+'/releases/tag/v1.3.2')
         self.assertEqual(set(self.meta['assets']), self.assets.keys()-{'release-manifest.json','SHA256SUMS'})
         for name, info in self.meta['assets'].items():
             self.assertEqual(info, {'bytes':len(self.assets[name]), 'sha256':sha(self.assets[name]),
-                                    'url':r.DOWNLOAD+name, 'version':'1.3.2'})
+                                    'url':r.DOWNLOAD+name, 'version':'1.3.3'})
 
     def test_ha_only_build(self):
         with patch.object(r, 'webos_reference', side_effect=AssertionError('must not rebuild TV packages')):
@@ -110,21 +110,35 @@ class Packages(unittest.TestCase):
         })
 
     def test_unchanged_webos(self):
-        # The published v1.3.0 IPK and monitor are compatibility references only.
+        # Official HA manifests still reference published webOS 1.3.0, not the
+        # unreleased lock-screen candidate. Reconstruct that reference in memory.
         tv = self.meta['webOS']
         self.assertEqual(tv['version'], '1.3.0')
         self.assertEqual(tv['release'], r.REPO+'/releases/tag/v1.3.0')
         self.assertIs(tv['updateRequired'], False)
-        self.assertEqual(sha(self.ipk), 'e5c20fedb2764742904edd70f1b97920d9bc1d793482a19b7190ea1d42f74624')
-        self.assertEqual(sha(self.tar), '1fc3e1e5e74e01a468bc0d5ebfeb900d8309e2f11151547612b73afed3e200e2')
+        published = 'e81b3a3'
+        original = lambda name: subprocess.check_output(['git','show',f'{published}:{name}'],cwd=ROOT)
+        ui = {n:original('webos/tv/'+n) for n in TV}
+        package = ipk('1.3.0', ui)
+        files = {'src/'+n:original('webos/src/'+n) for n in SRC}
+        for name in SRC:
+            self.assertEqual(files['src/'+name], (ROOT/'webos/src'/name).read_bytes(), 'Monitor code changed: '+name)
+        files['src/installed-ui.json'] = as_json(r.installed_files(package))
+        files['VERSION'] = b'1.3.0\n'
+        files['UI.SHA256SUMS'] = sums(ui)
+        files['SHA256SUMS'] = sums(files)
+        files['70-tv-time-watch.example'] = original('webos/70-tv-time-watch.sh').replace(
+            b'@MANIFEST_SHA256@',sha(files['SHA256SUMS']).encode())
+        self.assertEqual(sha(package), 'e5c20fedb2764742904edd70f1b97920d9bc1d793482a19b7190ea1d42f74624')
+        self.assertEqual(sha(archive(files)), '1fc3e1e5e74e01a468bc0d5ebfeb900d8309e2f11151547612b73afed3e200e2')
 
     def test_ha_metadata(self):
-        self.assertEqual(len(self.runtime), 22)
+        self.assertEqual(len(self.runtime), 23)
         self.assertEqual(set(self.runtime), {'custom_components/tv_time_watch/'+n for n in r.RUNTIME})
         for name, data in self.runtime.items():
             self.assertEqual(data, (ROOT/name).read_bytes())
         m = json.loads(self.runtime[r.PREFIX+'manifest.json'])
-        self.assertEqual([m['domain'],m['version'],m['name']], ['tv_time_watch','1.3.2','TV Time Watch'])
+        self.assertEqual([m['domain'],m['version'],m['name']], ['tv_time_watch','1.3.3','TV Time Watch'])
         self.assertEqual(m['codeowners'], ['@quangtienhn'])
         self.assertEqual(m['dependencies'], ['frontend','http','panel_custom','brands'])
         self.assertTrue(m['config_flow'] and m['single_config_entry'] and not m['requirements'])
@@ -179,7 +193,8 @@ class Packages(unittest.TestCase):
         self.assertEqual(set(files), {'src/'+n for n in SRC} | {'src/installed-ui.json', 'VERSION', 'UI.SHA256SUMS', 'SHA256SUMS',hook})
         self.assertEqual(files['VERSION'],b'1.3.0\n')
         self.assertEqual(files['SHA256SUMS'],sums({k:v for k,v in files.items() if k not in (hook,'SHA256SUMS')}))
-        self.assertEqual(self.meta['webOS']['startupSha256'],sha(files[hook]))
+        # Candidate UI metadata changes the hook's pin, not monitor policy code.
+        self.assertNotEqual(self.meta['webOS']['startupSha256'],sha(files[hook]))
         self.assertIn(sha(files['SHA256SUMS']).encode(),files[hook])
         for name in SRC:
             raw = files['src/'+name]
@@ -213,7 +228,7 @@ class Packages(unittest.TestCase):
             path.parent.mkdir(parents=True,exist_ok=True)
             path.write_bytes(content)
         probe = ('from custom_components.tv_time_watch import config_flow, const, client; '
-                 'assert (const.DOMAIN, const.PANEL, const.VERSION)==("tv_time_watch","tv-time-watch","1.3.2"); '
+                 'assert (const.DOMAIN, const.PANEL, const.VERSION)==("tv_time_watch","tv-time-watch","1.3.3"); '
                  'assert const.PORT == 17832 and const.PAIR_PORT == 17833')
         env = {**os.environ,'PYTHONPATH':os.pathsep.join([str(lab),os.environ.get('PYTHONPATH','')])}
         subprocess.run([sys.executable,'-B','-c',probe],cwd=lab,check=True,env=env,timeout=90)
@@ -229,7 +244,7 @@ class Packages(unittest.TestCase):
                 path.parent.mkdir(parents=True,exist_ok=True)
                 path.write_bytes(content)
         probe = ('from custom_components.tv_time_watch import config_flow, const, client; '
-                   'assert (const.DOMAIN, const.PANEL, const.VERSION)==("tv_time_watch","tv-time-watch","1.3.2"); '
+                   'assert (const.DOMAIN, const.PANEL, const.VERSION)==("tv_time_watch","tv-time-watch","1.3.3"); '
                  'assert const.PORT == 17832 and const.PAIR_PORT == 17833')
         env = {**os.environ,'PYTHONPATH':os.pathsep.join([str(lab/'config'),os.environ.get('PYTHONPATH','')])}
         subprocess.run([sys.executable,'-B','-c',probe],cwd=lab/'config',check=True,env=env,timeout=90)

@@ -27,7 +27,7 @@ class MonitorEntity(Entity):
 
     @property
     def available(self):
-        data = self.runtime.data or {}
+        data = getattr(self.runtime, "snapshot", self.runtime.data) or {}
         if self.key not in data or not data.get("version") or data.get("lock_reason") == "recovery":
             return False
         if self.key.endswith("seconds") or self.key == "parent_free":
@@ -42,8 +42,14 @@ class MonitorEntity(Entity):
     def extra_state_attributes(self):
         if not self.available:
             return None
+        data = getattr(self.runtime, "snapshot", self.runtime.data) or {}
         fields = ATTRIBUTES.get(self.key, ())
-        return {k: self.runtime.data[k] for k in fields if k in self.runtime.data} or None
+        attributes = {k: data[k] for k in fields if k in data}
+        cache = getattr(self.runtime, "cache", None)
+        if cache:
+            attributes.update(last_known=self.runtime.data is None, monitor_online=self.runtime.data is not None,
+                              last_updated=cache.state["updated_at"], pending_config=len(cache.pending))
+        return attributes or None
 
     async def async_added_to_hass(self):
         await super().async_added_to_hass()

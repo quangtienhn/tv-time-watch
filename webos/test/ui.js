@@ -41,7 +41,9 @@ async function run() {
   const fits = label => check(label,[...d.querySelectorAll("button,input,header,footer,main")].every(el=>{
     const r=el.getBoundingClientRect(); return r.left>=-1 && r.top>=-1 && r.bottom<=Number(tv.height)+1 && r.right<=Number(tv.width)+1;
   }));
-  await wait("Session lock",()=>$("title").textContent.includes("hết giờ của phiên"));
+  const locked = reason => $("title").hidden && $("badge").textContent==="Đang khóa" &&
+    $("reason").textContent===reason && $("message").tagName==="H1" && !!$("message").textContent;
+  await wait("Session lock",()=>locked("ĐÃ HẾT GIỜ CỦA PHIÊN NÀY"));
   check("TV branding",d.title==="TV Time Watch" && d.querySelector(".brand").textContent==="TV Time Watch");
   check("Two clocks",$("session").textContent==="00:00" && $("daily").textContent==="58:00");
   check("No Home shortcut, last app and HA status",!$("home") && $("context").textContent.includes("YouTube") && $("context").textContent.includes("Home Assistant"));
@@ -81,7 +83,7 @@ async function run() {
     !state.show_remaining && state.reset_minute===15 && state.session_limit_seconds===180 && state.daily_quota_seconds===3660 && state.extra_step_seconds===660);
   action("Tạm tắt quản lý"); await wait("TV disable",()=>$("badge").textContent==="Đã tạm tắt");
   action("Bật quản lý"); await wait("TV enable",()=>$("badge").textContent==="Đang quản lý");
-  action("Khóa ứng dụng"); await wait("TV manual lock revokes token",()=>$("admin").hidden && $("title").textContent.includes("tạm khóa"));
+  action("Khóa ứng dụng"); await wait("TV manual lock revokes token",()=>$("admin").hidden && locked("KHÓA THỦ CÔNG"));
   enter(pin);await wait("Fresh PIN for locked TV",()=>!$("admin").hidden);
   $("changePin").click(); enter(next); enter(next); await wait("PIN changed",()=>$("notice").textContent.includes("Đã đổi"));
   await wait("Customized lock screen",()=>$("message").textContent===state.message && $("meters").hidden && $("landscape").style.backgroundImage.includes("ocean.svg"));
@@ -120,11 +122,11 @@ async function run() {
   check("No retry and no quota refund",(await fixture("launches")).length===2 && after.used_seconds_today===121 && !after.session_used_seconds);
   fits("1280×720 PIN");
   await panel.load();field("sleep").value="on";field("sleepStart").value="11:00";field("sleepEnd").value="18:00";field("save").click();
-  await wait("Sleep lock and reopen time",()=>$("title").textContent.includes("18:00"));
+  await wait("Sleep lock and reopen time",()=>locked("GIỜ NGỦ ĐẾN 18:00"));
   enter(pin);await wait("PIN during sleep",()=>!$("admin").hidden);action("Xem 2 giờ");
   await wait("Free viewing on lock screen",()=>$("admin").hidden && $("alert").textContent.includes("2:00:00"));
   enter(pin);await wait("PIN while free",()=>!$("admin").hidden);action("Tắt xem 2 giờ");
-  await wait("Stopping free viewing requires new PIN",()=>$("admin").hidden && $("title").textContent.includes("18:00"));
+  await wait("Stopping free viewing requires new PIN",()=>$("admin").hidden && locked("GIỜ NGỦ ĐẾN 18:00"));
   document.querySelector("#result").textContent=`PASS · ${checks.length} kiểm tra giao diện mô phỏng`;
 }
 run().catch(e=>{document.querySelector("#result").textContent="FAIL · "+e.message;});

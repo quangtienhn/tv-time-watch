@@ -32,18 +32,24 @@
   function dots() {
     Array.from($("dots").children).forEach((dot, i) => dot.classList.toggle("filled", i < digits.length));
   }
+  function message(text) {
+    $("message").textContent = text;
+    $("message").dataset.size = text.length > 100 ? "long" : text.length > 65 ? "medium" : "short";
+  }
   function refreshGate(s) {
     state = s;
     const blocked = s.enabled && s.locked;
-    $("badge").textContent = s.degraded ? "Cần kiểm tra" : !s.enabled ? "Đã tạm tắt" : blocked ? "Đang khóa" : "Được phép xem";
-    $("reason").textContent = blocked ? "ĐẾN GIỜ NGHỈ" : "DÀNH CHO PHỤ HUYNH";
-    $("title").textContent = blocked ? ({daily_quota:"Hết giờ xem hôm nay", session_limit:"Đã hết giờ của phiên này",
-      sleep:`Giờ ngủ đến ${s.sleep_end}`,manual:"Các ứng dụng đang tạm khóa", recovery:"Cần khôi phục dữ liệu"})[s.lock_reason] : "Giờ xem của gia đình";
-    $("message").textContent = blocked ? s.message : "Nhập mã để quản lý thời gian xem chung trên TV.";
+    $("badge").textContent = blocked ? "Đang khóa" : s.degraded ? "Cần kiểm tra" : !s.enabled ? "Đã tạm tắt" : "Được phép xem";
+    $("reason").textContent = blocked ? ({daily_quota:"HẾT GIỜ XEM HÔM NAY", session_limit:"ĐÃ HẾT GIỜ CỦA PHIÊN NÀY",
+      sleep:`GIỜ NGỦ ĐẾN ${s.sleep_end}`,manual:"KHÓA THỦ CÔNG", recovery:"CẦN KHÔI PHỤC DỮ LIỆU"})[s.lock_reason] || "ĐẾN GIỜ NGHỈ" : "DÀNH CHO PHỤ HUYNH";
+    $("title").hidden = blocked;
+    $("title").textContent = "Giờ xem của gia đình";
+    message(blocked ? s.message : "Nhập mã để quản lý thời gian xem chung trên TV.");
     $("meters").hidden = !s.show_remaining;
     if (s.show_remaining) { $("session").textContent = s.session_unlimited?"Không giới hạn":time(s.session_remaining_seconds); $("daily").textContent = s.daily_unlimited?"Không giới hạn":time(s.remaining_seconds); }
     $("context").textContent=[blocked && s.last_app ? `Trước khi khóa: ${s.last_app}` : "",
-      s.paired ? "Đã ghép Home Assistant" : "Chưa kết nối Home Assistant",s.calendar?"":"Chưa xác minh giờ TV"].filter(Boolean).join("\n");
+      s.paired ? "Đã ghép Home Assistant" : "Chưa kết nối Home Assistant",s.calendar?"":"Chưa xác minh giờ TV",
+      s.degraded ? "Monitor cần kiểm tra quan sát/thực thi" : ""].filter(Boolean).join("\n");
     $("alert").textContent=s.protocol!==3 ? "Kiểm tra bộ theo dõi TV Time Watch 1.3.0." :
       s.parent_free ? "Xem tự do còn "+time(s.free_remaining_seconds) : s.notice || "";
     const src = s.background === "custom" ? base + "/wallpaper?v="+s.version : s.background + ".svg";
@@ -82,8 +88,9 @@
       if (token) return gate("Mất kết nối. Đăng nhập lại.");
       $("context").textContent=$("alert").textContent="";
       state = null; $("badge").textContent = "Mất kết nối"; $("meters").hidden = true;
+      $("title").hidden = false;
       $("title").textContent = "Chưa kết nối được";
-      $("message").textContent = "Kiểm tra bộ quản lý trên TV. Ứng dụng sẽ tự kết nối lại.";
+      message("Kiểm tra bộ quản lý trên TV. Ứng dụng sẽ tự kết nối lại.");
     } finally {refreshing=false;}
   }
   function exit() {

@@ -21,6 +21,7 @@ from homeassistant.exceptions import (
 )
 from homeassistant.helpers import device_registry
 
+from .cache import ConfigCache
 from .client import Client, PairingError, address, valid_command
 from .const import (
     CONF_POLL_INTERVAL,
@@ -32,7 +33,7 @@ from .const import (
     PANEL,
     VERSION,
 )
-from .pairing import connect
+from .pairing import connect, offline_client
 from .wallpaper import MAX_BYTES, validate_image
 
 _LOGGER = logging.getLogger(__name__)
@@ -56,6 +57,17 @@ class Runtime:
     reads: int = 0
     scan: asyncio.Future | None = None
     uploading: bool = False
+    cache: ConfigCache | None = None
+
+    @property
+    def snapshot(self):
+        return self.data if self.data is not None else self.cache.snapshot if self.cache else None
+
+    def response(self):
+        snapshot = self.snapshot
+        if snapshot is None:
+            return 503, {"error": "offline"}
+        return 200, {**snapshot, **({"ha_cache": self.cache.metadata(self.data is not None)} if self.cache else {})}
 
     def publish(self, hass, routes, data):
         if routes.active is not self:
@@ -83,7 +95,7 @@ class Runtime:
             if routes.active is self and self.timer is timer:
                 await self.exchange(hass, routes)
 
-    async def exchange(self, hass, routes, command=None, image=None):
+    async def network(self, hass, command=None, image=None):
         try:
             if image is None:
                 code, data = await hass.async_add_executor_job(self.client.request, command)
@@ -91,10 +103,70 @@ class Runtime:
                 code, data = await hass.async_add_executor_job(self.client.wallpaper, command, image)
         except (OSError, HTTPException, ValueError, RecursionError):
             code, data = 503, {"error": "offline"}
+        return code, data
+
+    async def sync_pending(self, hass, routes):
+        if not self.cache or not self.data or not self.data.get("version") or self.data.get("protocol") != 3:
+            return
+        for key in tuple(self.cache.pending):
+            item = self.cache.pending[key]
+            # GET equality is not a write ACK. An interrupted write stays unknown
+            # across reads/restarts until an administrator explicitly resolves it.
+            if item["phase"] in ("sending", "uncertain"):
+                continue
+            if self.data.get(key) != item["base"]:
+                if item["phase"] != "conflict":
+                    await self.cache.mark(key, "conflict")
+                continue
+            if item["phase"] != "queued" or not self.data.get("ready") or self.data.get("lock_reason") == "recovery":
+                continue
+            # Persist BEFORE sending. Restart or a lost response cannot blindly replay.
+            await self.cache.mark(key, "sending")
+            command = {name: self.data[name] for name in ("protocol", "instance", "version")}
+            command.update(op="configure", value={key: item["value"]})
+            code, data = await self.network(hass, command)
+            if routes.active is not self:
+                return  # Durable 'sending' is reconciled by a future authenticated GET.
+            if code == 200:
+                await self.cache.record(data)
+                self.publish(hass, routes, data)
+            acknowledged = (code == 200 and data.get("protocol") == 3
+                            and data.get("instance") == command["instance"]
+                            and data.get("version", 0) > command["version"]
+                            and data.get(key) == item["value"])
+            if not acknowledged:
+                unknown = code == 200 or code >= 500
+                await self.cache.mark(key, "uncertain" if unknown else "failed")
+                if unknown:
+                    self.publish(hass, routes, None)
+                    break
+                continue
+            await self.cache.mark(key, remove=True)
+
+    async def exchange(self, hass, routes, command=None, image=None, *, synchronize=True):
+        if command is not None and (self.data is None or (self.cache and self.cache.pending)):
+            return 409, {"error": "pending_or_offline"}
+        code, data = await self.network(hass, command, image)
         if command is None:
             self.reads += 1
+        if routes.active is not self:
+            return code, data
+        if code == 200 and self.cache:
+            try:
+                await self.cache.record(data)
+            except (OSError, ValueError):
+                self.publish(hass, routes, None)
+                return 503, {"error": "cache_storage"}
         if command is None or code == 200 or code >= 500:
             self.publish(hass, routes, data if code == 200 else None)
+        if code == 200 and command is None and synchronize:
+            try:
+                await self.sync_pending(hass, routes)
+            except OSError:
+                self.publish(hass, routes, None)
+                return 503, {"error": "cache_storage"}
+            if self.data is not None:
+                return 200, self.data
         return code, data
 
 
@@ -159,20 +231,79 @@ class TVTimeWatchView(HomeAssistantView):
         async with runtime.lock:
             if self.routes.active is not runtime:
                 raise web.HTTPNotFound
+            if write and (runtime.data is None or (runtime.cache and runtime.cache.pending)):
+                return self.json({"error": "pending_or_offline"}, status_code=409)
             # Automatic panel updates share the coordinator's latest sample.
             # Plain GET always reads the TV or joins a GET already in flight.
             if not write and (reads != runtime.reads or
                               (automatic and self.hass.loop.time() < runtime.timer.when())):
                 code, data = (200, runtime.data) if runtime.data is not None else (503, {"error": "offline"})
             else:
-                code, data = await runtime.exchange(self.hass, self.routes, body)
+                if write:
+                    code, data = await runtime.exchange(self.hass, self.routes)
+                    if code == 200:
+                        code, data = await runtime.exchange(self.hass, self.routes, body)
+                else:
+                    code, data = await runtime.exchange(self.hass, self.routes)
             if self.routes.active is not runtime or not request[KEY_HASS_USER].is_admin:
                 raise web.HTTPNotFound
+            if not write:
+                code, data = runtime.response()
             if automatic and code == 200:
                 # HA-only timing; never send these fields back to the monitor.
-                age = max(0, self.hass.loop.time() - runtime.updated)
+                age = max(0, self.hass.loop.time() - runtime.updated) if runtime.data is not None else 0
                 data = {**data, "poll_interval": runtime.interval, "sample_age_ms": int(age * 1000)}
             return self.json(data, status_code=code, headers={"Cache-Control": "no-store"})
+
+
+class ConfigView(HomeAssistantView):
+    """HA-only intents. Never accepts a monitor op, PIN, allowance or raw command."""
+
+    url = "/api/tv_time_watch/config"
+    name = "api:tv_time_watch:config"
+    requires_auth = True
+
+    def __init__(self, hass, routes):
+        self.hass, self.routes = hass, routes
+
+    async def post(self, request):
+        if not request[KEY_HASS_USER].is_admin:
+            raise web.HTTPForbidden
+        runtime = self.routes.active
+        if not runtime or not runtime.cache:
+            raise web.HTTPConflict
+        if (request.content_type != "application/json" or request.headers.get("Content-Encoding")
+                or request.query_string or not 0 < (request.content_length or 0) <= 8192):
+            raise web.HTTPBadRequest
+        try:
+            body = await request.json()
+            if not isinstance(body, dict) or type(body.get("revision")) is not int:
+                raise ValueError("invalid")
+            async with runtime.lock:
+                if self.routes.active is not runtime or not request[KEY_HASS_USER].is_admin:
+                    raise web.HTTPNotFound
+                if set(body) == {"revision", "changes"}:
+                    await runtime.cache.stage(body["changes"], body["revision"])
+                    # Offline saving never sends a write, or requires TV availability.
+                    if runtime.data is not None:
+                        await runtime.exchange(self.hass, self.routes)
+                elif set(body) == {"revision", "field", "choice"}:
+                    code, fresh = await runtime.exchange(self.hass, self.routes, synchronize=False)
+                    if code != 200:
+                        raise ValueError("offline")
+                    await runtime.cache.resolve(body["field"], body["choice"], body["revision"], fresh)
+                    await runtime.sync_pending(self.hass, self.routes)
+                else:
+                    raise ValueError("invalid")
+                for listener in tuple(runtime.listeners):
+                    listener()
+                code, result = runtime.response()
+                return self.json(result, status_code=202 if runtime.cache.pending else code,
+                                 headers={"Cache-Control": "no-store"})
+        except (ValueError, TypeError, RecursionError, KeyError):
+            return self.json({"error": "config_conflict_or_invalid"}, status_code=409)
+        except OSError:
+            return self.json({"error": "cache_storage"}, status_code=503)
 
 
 class AppsView(HomeAssistantView):
@@ -191,7 +322,7 @@ class AppsView(HomeAssistantView):
         if (runtime := self.routes.active) is None:
             raise web.HTTPNotFound
         state = runtime.data or {}
-        if not state.get("ready") or state.get("capabilities", {}).get("appCatalog") != 1:
+        if runtime.data is None or not state.get("ready") or state.get("capabilities", {}).get("appCatalog") != 1:
             raise web.HTTPConflict
         # The catalog is optional, never hold the command queue while scanning.
         if runtime.scan is None or runtime.scan.done():
@@ -353,6 +484,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     if DOMAIN not in hass.data:
         routes = Routes()
         hass.http.register_view(TVTimeWatchView(hass, routes))
+        hass.http.register_view(ConfigView(hass, routes))
         hass.http.register_view(AppsView(hass, routes))
         hass.http.register_view(WallpaperView(hass, routes))
         hass.http.register_view(ModuleView(routes))
@@ -374,7 +506,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry[Runtime]) ->
         raise ConfigEntryError(f"{NAME} already active or panel URL in use")
     try:
         host = address(entry.data[CONF_HOST])
-        client = await hass.async_add_executor_job(connect, host, hass.config.path(DOMAIN))
+        disconnected = False
+        try:
+            client = await hass.async_add_executor_job(connect, host, hass.config.path(DOMAIN))
+        except PairingError as err:
+            if str(err) != "cannot_connect":
+                raise
+            client = await hass.async_add_executor_job(offline_client, host, hass.config.path(DOMAIN))
+            disconnected = True
+        cache = None
+        if getattr(client, "binding", None):
+            cache = ConfigCache(hass, entry.entry_id, client.binding, host)
+            await cache.load()
+        if disconnected and (not cache or not cache.snapshot):
+            raise PairingError("cannot_connect")
         module = await hass.async_add_executor_job(Path(__file__).with_name("panel.js").read_bytes)
     except (KeyError, ValueError):
         raise ConfigEntryError(f"{NAME} requires a private IPv4 address") from None
@@ -384,10 +529,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry[Runtime]) ->
         raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key=str(err)) from None
     if routes.active:
         raise ConfigEntryError(f"{NAME} already active")
-    runtime = Runtime(client, module, interval=entry.options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL))
+    runtime = Runtime(client, module, cache=cache, interval=entry.options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL))
     _register_device(hass, entry)
     _panel(hass, entry, runtime)
     entry.runtime_data = routes.active = runtime
+    if cache and client.latest:
+        await cache.record(client.latest)
     runtime.publish(hass, routes, client.latest)
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

@@ -8,7 +8,7 @@ from .entity import MonitorEntity
 class WatchFlag(MonitorEntity, BinarySensorEntity):
     @property
     def is_on(self):
-        return (self.runtime.data or {}).get(self.key)
+        return (self.runtime.snapshot or {}).get(self.key)
 
 
 async def async_setup_entry(hass, entry, async_add_entities):

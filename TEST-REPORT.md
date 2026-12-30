@@ -1,4 +1,35 @@
-# TV Time Watch 1.3.0 · Báo cáo kiểm thử
+# TV Time Watch 1.3.3 · Regression hiện tại
+
+**30/12/2026 · Chạy lại trên candidate được phục hồi tại baseline `e81b3a35a06f3938787e033bcc3ed4379765c387`, rồi chạy full regression sau nâng HA lên 1.3.3.** Không dùng kết quả lịch sử bên dưới thay cho lượt chạy này. Source commit và artifact sau merge được ghi trong release manifest; không triển khai production.
+
+| Nhóm | PASS | FAIL | SKIP | Phạm vi |
+|---|---:|---:|---:|---|
+| Tất cả `webos/test/*.test.cjs`, Node 24.21.0 | 156 | 0 | 0 | Toàn bộ suite cũ và mới: policy/API/navigation/watch/PIN/pairing/catalog/boot/recovery/supervisor/session lifecycle; dịch vụ và clock mô phỏng |
+| `tests/flows.py`, Core 2026.10.4 / 2026.12.3 | 83 / 84 | 0 | 0 | Unit/client validation, metadata, Config Flow, quyền, options, reload và persistence |
+| `webos/test/ha_runtime.py`, mỗi Core | 62 | 0 | 0 | HTTP/mTLS thật trên loopback, service/entity/API/client, timeout, reconnect, restart |
+| `webos/test/polling.py`, mỗi Core | 30 | 0 | 0 | Coordinator, polling chung, expiry, unknown foreground, Screen Saver/restart mô phỏng |
+| `webos/test/offline.py`, mỗi Core | 22 | 0 | 0 | Snapshot bền, offline restart, pending từng field, conflict, ACK/lost ACK/unknown, no action replay |
+| `webos/test/ha_pairing.py`, mỗi Core | 24 | 0 | 0 | Ghép lab, từ chối/hết hạn, mTLS, reconnect và bảo toàn hồ sơ |
+| `tests/package.py --check`, mỗi Core | 12 | 0 | 0 | Đủ package suites, cài sạch cô lập, runtime hygiene và compatibility reference webOS trong RAM |
+| `tests/candidate.py`, mỗi Core | 1 suite | 0 | 0 | Hash, source/runtime, HA cache inclusion, IPK/UI/Monitor/hook inventory trong RAM; không xuất TV artifact |
+| Panel Chromium 158 | 119 | 0 | 0 | Chủ đề, 320–1440 px, quyền, polling, offline/pending/unknown controls |
+| UI tích hợp Chromium 158 | 66 | 0 | 0 | TV+HA fixture, 720p/1080p, D-pad, PIN giả, settings, pairing, reconnect và action |
+| Layout/remote lock-screen Chromium 158 | 30 tình huống | 0 | 0 | 2 độ phân giải × 5 reason × 3 độ dài 28/81/120; ba nền, degraded/recovery, font 32/40/44 px, không tràn; focus `1 → 2 → 5 → 4 → 1` |
+| Static | 50 lệnh | 0 | 0 | Ruff 0.17.8, 44 JS/CJS syntax, 4 shell syntax, parse 2 workflow YAML |
+
+Các số Python là số kiểm tra có nhãn của harness, package là unittest và candidate là suite tổng hợp; không cộng chúng thành một con số unit test giả. Python 3.14.8, idna 3.20; hai môi trường Core dùng các thư viện nền có sẵn trên máy. Không cài đè dependency. Temp/cache/log trong checkout, không ghi bytecode. Python network tests có guard từ chối endpoint ngoài loopback; bridge/fixture Node chỉ dùng dữ liệu thử.
+
+**Lỗi phát hiện và sửa:** UI tích hợp ban đầu FAIL `Session lock` vì bốn assertion còn đọc headline cũ trong `#title`. Candidate đã chủ ý ẩn title và chuyển reason sang `#reason`. Sửa test để yêu cầu đồng thời title ẩn, message là H1, exact reason và badge “Đang khóa”; giữ đủ 66 kiểm tra, không bỏ/nới assertion và không sửa TV runtime. Sau đó suite UI và full regression đều PASS. Không phát hiện lỗi HA runtime cần sửa thêm ngoài candidate đã xác minh.
+
+**Bảo toàn:** 31 file TV runtime/UI/hook trong manifest candidate giữ nguyên hash. ZIP HA chỉ có 23 file component; official builder không dựng lại hoặc xuất App/Monitor. Private live report và `.test-data` giữ local, không stage. Log baseline/final và runner nằm trong `.test-data/ha-1.3.3/`; không đưa dữ liệu test hay gia đình vào release.
+
+**Evidence TV lịch sử được đọc lại, không chạy live mới:** bản ghi remote ngày 30/12 xác nhận message 44 px, không clip, title ẩn, badge/reason/countdown/keypad còn đủ và native focus `1 → 2 → 5 → 4 → 1`; bản ghi enforcement sau patch xác nhận không đổi policy/usage trong phép thử khi đó. Chúng không xác nhận reboot thật hoặc phiên production hiện tại.
+
+**Chưa thực hiện (không đánh dấu PASS):** nghiệm thu offline/restart/reconnect/pending trên HAOS production; nhập PIN vật lý mới; cold reboot; standby/wake sau release; daily reset qua nửa đêm trên TV. Không kết nối HAOS/TV, không deploy/restart/reload production, không unlock/relock hoặc đổi PIN/pairing/quota/usage/session. Session lifecycle trong suite mới là mô phỏng: daily reset không tự chứng minh một phiên mới sau mất nguồn; Monitor restart không tự reset usage.
+
+---
+
+## Lịch sử · TV Time Watch 1.3.0
 
 **28/12/2026 · Phạm vi cục bộ.** Nền `6b922ca` (v1.2.0 chính thức). So `commit` trong `release-manifest.json` với [GitHub Actions](https://github.com/quangtienhn/tv-time-watch/actions/workflows/check.yml). Kết quả CI gắn với từng commit; không dùng kết quả từ nhánh khác để duyệt. [Cách chạy](RELEASE-CHECKLIST.md).
 

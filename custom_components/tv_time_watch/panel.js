@@ -68,6 +68,8 @@ const layout = `<style>
   #uploadBox,.parent {border-top:1px solid var(--line);padding-top:14px}
   #photo {margin-block:8px}
   #notice,#scanError {color:var(--warning)}
+  #pendingConfig>div {border-top:1px solid var(--line);padding-top:10px;margin-top:10px;display:grid;gap:8px}
+  #pendingConfig button {font-size:13px;padding:7px}
   #detected {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   #detected button {max-width:100%;font-size:14px;overflow-wrap:anywhere}
   .current,.appRow,.add,.appFooter {display:flex;align-items:center;gap:12px}
@@ -168,6 +170,7 @@ const layout = `<style>
   <section class="card summary wide" aria-labelledby="overview">
     <div><h2 id="overview">Tổng quan</h2><div id="status" role="status">Đang kết nối…</div><p id="detail"></p>
       <p id="sync" role="status"></p>
+      <div id="pendingConfig" role="group" aria-label="Cấu hình chờ đồng bộ"></div>
       <p id="freePill" hidden></p><p id="notice"></p></div>
     ${clock("session", "Còn trong phiên")}${clock("daily", "Còn hôm nay")}
   </section>
@@ -338,7 +341,7 @@ class TVTimeWatchPanel extends HTMLElement {
       return this.send("configure", {apps});
     };
     for (const id of ["lock", "unlock", "new_session"]) $(id).onclick = () => this.send(id);
-    $("toggle").onclick = () => this.send("configure", {enabled:!this.state.enabled});
+    $("toggle").onclick = () => this.send("configure", {enabled:!(this.state.ha_cache?.pending.enabled?.value ?? this.state.enabled)});
     $("grant").onclick = () => {
       const amount = $("grantM").valueAsNumber * 60;
       if (!$("grantM").checkValidity() || amount + this.state.extra_seconds > 86400) {
@@ -416,7 +419,7 @@ class TVTimeWatchPanel extends HTMLElement {
     this.$("detected").replaceChildren();
     this.suggestions = null;
     this.$("appEditor").hidden = this.$("legacy").hidden = true;
-    for (const id of ["foreground", "foregroundId", "tracking", "appCount", "managed", "notice", "freePill", "quick", "sync"]) this.$(id).textContent = "";
+    for (const id of ["foreground", "foregroundId", "tracking", "appCount", "managed", "notice", "freePill", "quick", "sync", "pendingConfig"]) this.$(id).textContent = "";
     this.$("freePill").hidden=true;
     for (const el of this.shadowRoot.querySelectorAll("input,select")) el.value = "";
     this.status("Đang kết nối…", "", "");
@@ -456,6 +459,23 @@ class TVTimeWatchPanel extends HTMLElement {
       if (!window.isSecureContext || !crypto.subtle) {
         for (const id of ["new", "repeat", "pin"]) this.$(id).disabled = true;
       }
+    }
+    if (s?.ha_cache && s.version && s.protocol===3 && s.lock_reason!=="recovery" && !this.writing && !this.refreshing) {
+      const unresolved=key=>["uncertain","sending"].includes(s.ha_cache.pending[key]?.phase);
+      const fields={limit:"session_limit_weekday_seconds",weekLimit:"session_limit_weekend_seconds",
+        quota:"daily_quota_weekday_seconds",weekQuota:"daily_quota_weekend_seconds",gap:"session_gap_minutes",
+        sleep:"sleep_enabled",sleepStart:"sleep_start",sleepEnd:"sleep_end",options:"bonus_options",step:"extra_step_seconds",
+        reset:"reset_minute",background:"background",message:"message",show:"show_remaining",toggle:"enabled"};
+      for(const [id,key] of Object.entries(fields))this.$(id).disabled=unresolved(key) || this.stale;
+      for(const el of this.shadowRoot.querySelectorAll("#appList input,#appList button"))el.disabled=unresolved("apps") || this.stale;
+      this.$("save").disabled=this.stale;
+      this.$("appId").disabled=unresolved("apps") || this.stale;
+      this.$("saveApps").disabled=unresolved("apps") || this.stale || !this.editingApps;
+      this.$("addApp").disabled=unresolved("apps") || this.stale || this.draftApps.length>=12;
+      if(this.offline || Object.keys(s.ha_cache.pending).length) {
+        for(const id of ["lock","unlock","new_session","grant","reset_bonus","reset_day","parent_free","stop_parent_free","pin","upload","removePhoto","scan","addCurrent","addSave"])this.$(id).disabled=true;
+      }
+      for(const b of this.$("pendingConfig").querySelectorAll("button"))b.disabled=this.offline;
     }
   }
   newApp(id) {
@@ -569,12 +589,12 @@ class TVTimeWatchPanel extends HTMLElement {
     const $ = this.$, s = this.state, id = s.foreground;
     const current = s.apps.find(a => a.id === id);
     const title=current?.name || s.foreground_name || this.catalog?.items.find(a=>a.id===id)?.title;
-    const known = usable(s) && appKnown(s) && !this.offline;
+    const known = usable(s) && appKnown(s) && (!this.offline || !!s.ha_cache);
     $("foreground").textContent = known ? title || id : "Chưa xác định";
     $("foregroundId").textContent = known && title && title !== id ? id : "";
     $("managed").textContent = !known ? "" : current ? (current.track?"Đang được quản lý":"Đã thêm · Đang tắt") :
       s.selectable && selectable(id) ? "Chưa quản lý" : "Không thể chọn màn hình này";
-    $("tracking").textContent = !known ? "Chờ TV xác nhận ứng dụng" : s.tracking ? "Đang tính giờ" :
+    $("tracking").textContent = this.offline ? "Lần đọc gần nhất · Không phải trạng thái trực tiếp" : !known ? "Chờ TV xác nhận ứng dụng" : s.tracking ? "Đang tính giờ" :
       !s.enabled ? "Đã tạm tắt quản lý" : !current?.track ? "Không tính giờ" : s.locked ? "Đã khóa" : "Đang chờ xác nhận";
     $("addCurrent").hidden = !known || !s.selectable || !selectable(id) || this.draftApps.some(a => a.id === id);
     $("addSave").hidden=$("addCurrent").hidden || this.editingApps || this.editing || s.locked;
@@ -616,10 +636,10 @@ class TVTimeWatchPanel extends HTMLElement {
   }
   displayTime(now) {
     const s=this.state;
-    if (this.sampleAt == null || this.offline || !usable(s)) return;
+    if (this.sampleAt == null || (this.offline && !s?.ha_cache) || !usable(s)) return;
     // Interpolate one confirmed sample for display only. Never change s, infer
     // an unlock/reset, or count past the first finite limit or free period.
-    const elapsed=Math.max(0, Math.min(now-this.sampleAt,this.pollMs)/1000);
+    const elapsed=this.offline ? 0 : Math.max(0, Math.min(now-this.sampleAt,this.pollMs)/1000);
     const delta=s.ready && s.tracking && s.enabled && !s.locked && !s.parent_free ? Math.min(elapsed,
       s.session_limit_seconds ? s.session_remaining_seconds : Infinity,
       s.daily_quota_seconds ? s.remaining_seconds : Infinity) : 0;
@@ -647,14 +667,14 @@ class TVTimeWatchPanel extends HTMLElement {
     if (refresh) this.stale = this.editing = this.editingApps = false;
     if (changed && (this.editing || this.editingApps) && !ownWrite) this.stale = true;
     if (changed || refresh) this.clearPin();
-    this.offline = false;
+    this.offline = s.ha_cache?.online===false;
     if (!s.version) {
       this.clearState();
       this.status("Cần kiểm tra", "Cần khôi phục dữ liệu trên TV.", "warn");
       return;
     }
     this.state = s;
-    if (refresh || old?.instance!==s.instance || !usable(s) || !s.ready || !s.apps) this.clearCatalog();
+    if (refresh || old?.instance!==s.instance || !usable(s) || !s.ready || !s.apps || this.offline) this.clearCatalog();
     this.scanAge();
     $("legacy").hidden = !!s.apps;
     $("appEditor").hidden = !s.apps;
@@ -662,8 +682,8 @@ class TVTimeWatchPanel extends HTMLElement {
     if (!s.apps) {
       this.draftApps = [];
       $("appList").replaceChildren();
-    } else if (!this.editingApps && (refresh || !old?.apps || changed)) {
-      this.draftApps = s.apps.map(a => ({...a}));
+    } else if (!this.editingApps && (refresh || !old?.apps || changed || old?.ha_cache?.revision!==s.ha_cache?.revision)) {
+      this.draftApps = (s.ha_cache?.pending.apps?.value || s.apps).map(a => ({...a}));
       this.drawApps();
     } else this.appStatus();
     const reason = {sleep:`Giờ ngủ đến ${s.sleep_end}`,session_limit:"Đã hết giờ của phiên", daily_quota:"Hết giờ hôm nay. Cấp thêm hoặc đặt lại ngày.", manual:"Đang khóa thủ công"}[s.lock_reason];
@@ -694,12 +714,14 @@ class TVTimeWatchPanel extends HTMLElement {
         b.onclick=()=>{$("grantM").value=amount; $("grantM").focus();}; $("quick").append(b);
       }
     }
-    $("toggle").textContent = s.enabled ? "Tạm tắt" : "Bật quản lý";
+    $("toggle").textContent = (s.ha_cache?.pending.enabled?.value ?? s.enabled) ? "Tạm tắt" : "Bật quản lý";
     $("lock").hidden = s.manual_lock;
     $("unlock").hidden = !s.manual_lock && s.lock_reason!=="session_limit";
     $("sessionHint").textContent = s.manual_lock ? "Mở khóa chỉ gỡ khóa thủ công. Hạn mức phiên và ngày vẫn áp dụng." :
       "Phiên mới bắt đầu lại từ 0 phút đã xem. Tổng thời gian đã dùng hôm nay vẫn được giữ.";
-    if (!this.editing && (refresh || !old || changed)) {
+    if (!this.editing && (refresh || !old || changed || old?.ha_cache?.revision!==s.ha_cache?.revision)) {
+      const confirmed=s;
+      s={...s,...Object.fromEntries(Object.entries(s.ha_cache?.pending || {}).map(([k,p])=>[k,p.value]))};
       $("limit").value = (s.session_limit_weekday_seconds??s.session_limit_seconds)/60;
       $("quota").value = (s.daily_quota_weekday_seconds??s.daily_quota_seconds)/60;
       $("weekLimit").value=(s.session_limit_weekend_seconds??s.session_limit_seconds)/60;
@@ -713,9 +735,50 @@ class TVTimeWatchPanel extends HTMLElement {
       $("message").value = s.message;
       $("background").value = s.background;
       $("show").value = s.show_remaining ? "yes" : "no";
+      s=confirmed;
     }
     if (refresh || old?.extra_step_seconds !== s.extra_step_seconds) $("grantM").value = s.extra_step_seconds / 60;
     if (this.stale) this.note("Dữ liệu đã thay đổi hoặc lệnh chưa được xác nhận. Chọn Đọc lại từ TV để bỏ bản sửa và kiểm tra.", true);
+    this.syncStatus();
+  }
+
+  syncStatus() {
+    const s=this.state, meta=s?.ha_cache;
+    if(!meta)return;
+    const pending=Object.entries(meta.pending), failed=pending.some(([,p])=>p.phase!=="queued");
+    const stamp=meta.updated_at ? new Date(meta.updated_at).toLocaleString("vi-VN") : "chưa có";
+    if(this.offline)this.status("Mất kết nối",`Đang hiển thị dữ liệu lần đọc gần nhất · ${stamp}. Không đếm tiếp.`,"warn");
+    this.$("sync").textContent=(failed?"Đồng bộ thất bại — cần kiểm tra từng field.":pending.length?"Đang chờ đồng bộ.":meta.sync==="synced"?"Đồng bộ thành công.":"Đã đọc từ TV.")+` Cập nhật lần cuối ${stamp}.`;
+    const box=this.$("pendingConfig");box.replaceChildren();
+    for(const [key,p] of pending) {
+      const row=document.createElement("div"), label=document.createElement("p");
+      label.textContent=`${key}: ${p.phase==="queued"?"chờ áp dụng":p.phase==="conflict"?"TV và HA cùng thay đổi":p.phase==="uncertain"||p.phase==="sending"?"chưa rõ TV đã nhận — không tự gửi lại":"TV chưa chấp nhận"}`;
+      row.append(label);
+      const values=document.createElement("p"), format=v=>Array.isArray(v)?JSON.stringify(v):String(v);
+      values.textContent=`TV (lần đọc gần nhất): ${format(s[key])} · HA muốn: ${format(p.value)}`;
+      row.append(values);
+      for(const [choice,text] of [["tv","Giữ TV / Bỏ thay đổi HA"],["ha","Xác nhận dùng HA"],["retry","Thử lại sau khi đọc TV"]]) {
+        const b=document.createElement("button");b.textContent=text;b.disabled=this.offline;
+        b.onclick=()=>this.configRequest({field:key,choice});row.append(b);
+      }
+      box.append(row);
+    }
+  }
+
+  async configRequest(body, apps=false) {
+    if(!this.state?.ha_cache || this.busy || this.stale || document.hidden)return;
+    const gen=this.generation;this.busy=this.writing=true;this.controls();
+    try {
+      const s=await this.ha.callApi("POST","tv_time_watch/config",{...body,revision:this.state.ha_cache.revision});
+      if(gen!==this.generation)return;
+      if(apps)this.editingApps=false;
+      else if(body.changes && !Object.hasOwn(body.changes,"enabled"))this.editing=false;
+      this.render(s,false,true);
+      this.note(Object.keys(s.ha_cache.pending).length?"Đã lưu tại HA. Còn thay đổi chưa xác nhận trên TV.":
+        body.choice ? "Đã xử lý thay đổi chờ theo lựa chọn của bạn." : "TV đã ACK cấu hình.");
+    } catch {
+      if(gen===this.generation)this.note("Chưa lưu hoặc có xung đột. Đọc lại để kiểm tra; không tự gửi lại.",true);
+    } finally {if(gen===this.generation){this.busy=this.writing=false;this.syncStatus();this.controls();}}
   }
 
   cancelRead() {
@@ -728,6 +791,12 @@ class TVTimeWatchPanel extends HTMLElement {
   }
   disconnected(message) {
     this.offline=true;
+    if(this.state?.ha_cache) {
+      this.state={...this.state,ha_cache:{...this.state.ha_cache,online:false}};
+      this.clearCatalog();this.clearPin();this.displayTime(performance.now());
+      if(this.state.apps)this.appStatus();
+      this.syncStatus();this.controls();return;
+    }
     this.clearCatalog(); this.clearPin(); this.pauseDisplay();
     if (this.state?.apps) this.appStatus();
     this.$("notice").textContent="";
@@ -760,6 +829,7 @@ class TVTimeWatchPanel extends HTMLElement {
       if (refresh || this.offline || !this.stale) this.note("");
       this.render(s,refresh);
       this.$("sync").textContent=refresh ? (usable(s) ? "Đã đọc lại từ TV." : "Đã nhận phản hồi. Trạng thái chưa sẵn sàng.") : "";
+      this.syncStatus();
     } catch (err) {
       if (this.read!==read || generation!==this.generation) return;
       if ([401, 403, 404].includes(err?.status_code)) this.clearState();
@@ -773,6 +843,12 @@ class TVTimeWatchPanel extends HTMLElement {
   }
 
   async send(op, value) {
+    if(op==="configure" && this.state?.ha_cache) {
+      const desired={...this.state,...Object.fromEntries(Object.entries(this.state.ha_cache.pending).map(([k,p])=>[k,p.value]))};
+      const changes=Object.fromEntries(Object.entries(value).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(desired[k])));
+      if(!Object.keys(changes).length)return this.note("Không có thay đổi cấu hình.");
+      return this.configRequest({changes},!!value.apps);
+    }
     if (!this.interval || this.busy || !usable(this.state) || this.state.protocol!==3 || this.stale || this.offline || document.hidden) return this.note("Đang cập nhật. Vui lòng thử lại.", true);
     const {version, instance} = this.state, generation = this.generation;
     const focus = this.shadowRoot.activeElement;

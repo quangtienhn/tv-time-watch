@@ -12,7 +12,7 @@ async function main() {
   }
   try {
     for await (const line of readline.createInterface({input:process.stdin})) {
-      const {op, pin} = JSON.parse(line); let answer;
+      const {op, pin, value} = JSON.parse(line); let answer;
       if (op === "verify") {
         const result = await a.handle("tv","/login",{pin});
         await a.handle("tv","/logout",{},result.access); answer = !!result.access;
@@ -29,6 +29,8 @@ async function main() {
       } else if (op === "player") {
         a.residents(["org.example.player"]); a.front("org.example.player"); await a.advance(2000);
         answer = a.status().tracking;
+      } else if (op === "configure") {
+        a.change("configure",value);answer=a.status().version;
       } else if (op === "unknown") {
         a.front(""); await a.advance(1000); answer = a.status().ready;
       } else if (op === "screenSaver" || op === "wake") {
