@@ -53,7 +53,12 @@ async function main() {
         else if (op === "failLaunch") a.tv.noApp = true;
         else if (op === "launches") return reply(200,a.actions.filter(r=>r.method==="launch" && r.id!==APP).map(r=>r.id));
         else if (op === "setup") a.change("reset_pin",body);
-        else if (op === "GET" || op === "POST") {
+        else if (op === "wallpaper") {
+          const st = await a.handle("ha", "/status");
+          return reply(200, await a.handle("ha", "/wallpaper",
+            {instance: st.instance, version: st.version,
+             bytes: body.remove ? Buffer.alloc(0) : Buffer.from(body.bytes)}, null, a.dir, () => true));
+        } else if (op === "GET" || op === "POST") {
           if (offline) return reply(503,{});
           return reply(200,await a.handle("ha",op === "GET" ? "/status" : "/command",body));
         } else throw Error();

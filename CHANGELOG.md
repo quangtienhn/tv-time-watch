@@ -1,5 +1,10 @@
 # TV Time Watch · Lịch sử phát hành
 
+## [1.3.6](RELEASE-NOTES.md) · Tổng quan và ảnh nền
+
+- Tách badge kết nối Monitor khỏi nguồn TV chưa cấu hình và rút gọn mô tả tổng quan.
+- Cho phép chọn ảnh từ nút **Lưu cài đặt**; gửi tệp thật lên Monitor và giữ ảnh đã xác nhận khi ảnh lỗi. Chỉ HA thay đổi, giữ Monitor 1.3.5/App 1.3.0.
+
 ## [1.3.5](RELEASE-NOTES.md) · Monitor connectivity và durable session rest
 
 - HA Overview tách connectivity có thời hạn bằng chứng khỏi power, health/readiness/tracking/degraded, management và cache/stale. Không suy ON/OFF hoặc current app từ kết nối/cache.

@@ -1,3 +1,7 @@
+# TV Time Watch 1.3.6 · Candidate HA-only
+
+Node nguồn **173/173**. HA Core 2026.10.4 / 2026.12.3: flow **83/84**, tv_state **27/27**, ha_runtime **64/64**, polling **30/30**, offline **22/22**, pairing **24/24** kiểm tra có nhãn; package **12 unittest** và candidate inventory PASS trên mỗi Core. Panel Chromium 158 **1.158 PASS**; UI tích hợp **77 PASS**; lock layout **30/30**; static **52 PASS**. Ảnh được gửi qua cả **Lưu cài đặt** và **Dùng ảnh này**, thay thế, giữ nguyên khi ảnh lỗi, đọc lại và hiển thị trên màn khóa mô phỏng. ZIP candidate 292.100 byte tại `.test-data/ha-1.3.6/candidate/tv-time-watch-1.3.6.zip`, SHA-256 `948fd4bde62174db80dde56237c8ef84e37ed77302586a450443a9ea3487d2df`. Monitor tar dùng để đối chiếu có SHA-256 `81153a6cc6e2f724e5169fc5ae9b395a451de176556ea809a012840b66ba1cf8`; App là 1.3.0. Gitleaks trên nội dung ZIP: 0 phát hiện. Không kết nối production.
+
 # TV Time Watch 1.3.5 · Kiểm tra bản phát hành
 
 **Bằng chứng cho từng commit:** đối chiếu `release-manifest.json` với SHA của [CI Linux](https://github.com/quangtienhn/tv-time-watch/actions/workflows/check.yml). [Quy trình tái tạo](RELEASE-CHECKLIST.md) gồm build, so byte và chạy các test trực tiếp trên tar. Trong `tests/monitor_artifact.py`, chỉ mã thử được lấy từ Git; `src/` của thư mục cô lập lấy hoàn toàn từ tar. Các nhóm bắt buộc: 17 rest, 10 lifecycle và 23 schedule, tất cả phải đạt và không bỏ qua ca nào. TV và HAOS thật chưa được nghiệm thu.

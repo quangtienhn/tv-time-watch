@@ -14,7 +14,7 @@ from archives import APP, SRC, TV, archive, as_json, check, ipk, read, sha, sums
 ROOT = Path(__file__).resolve().parents[1]
 DOMAIN = 'tv_time_watch'
 PREFIX = f'custom_components/{DOMAIN}/'
-VERSION = '1.3.5'
+VERSION = '1.3.6'
 TV_VERSION = '1.3.0'
 MONITOR_VERSION = '1.3.5'
 MONITOR = f'tv-time-watch-monitor-{MONITOR_VERSION}.tar.gz'
@@ -139,20 +139,20 @@ def build(commit):
     manifest = {
         'name': 'TV Time Watch', 'version': VERSION, 'tag': TAG, 'commit': commit,
         'repository': REPO, 'source': f'{REPO}/tree/{commit}', 'release': f'{REPO}/releases/tag/{TAG}',
-        'cleanInstallRequired': False, 'upgradeFrom': '1.3.4', 'rollback': REPO+'/releases/tag/v1.3.4',
+        'cleanInstallRequired': False, 'upgradeFrom': '1.3.5', 'rollback': REPO+'/releases/tag/v1.3.5',
         'upgradeGuide': f'{REPO}/blob/{commit}/UPDATE-INSTRUCTIONS.md', 'stateSchema': 2, 'protocol': 3,
         'realDeviceAcceptance': 'pending',
         'homeAssistant': {'version': VERSION, 'domain': DOMAIN, 'panel': '/tv-time-watch', 'minimumCore': '2026.10.0'},
         'webOS': {'version': TV_VERSION, 'monitorVersion': MONITOR_VERSION,
-                  'updateRequired': True, 'appUpdateRequired': False, 'monitorUpdateRequired': True, 'release': TV_RELEASE,
-                  'appRelease': TV_RELEASE, 'monitorRelease': f'{REPO}/releases/tag/{TAG}',
+                  'updateRequired': False, 'appUpdateRequired': False, 'monitorUpdateRequired': False, 'release': TV_RELEASE,
+                  'appRelease': TV_RELEASE, 'monitorRelease': f'{REPO}/releases/tag/v{MONITOR_VERSION}',
                   'monitorAsset': MONITOR, 'startupAsset': HOOK+'.example',
                   'appId': APP, 'architecture': 'all', 'firmware': '10.3.2-33', 'node': '16.20.2',
                   'monitor': '/var/lib/webosbrew/tv-time-watch', 'startup': '/var/lib/webosbrew/init.d/'+HOOK,
                   'startupSha256': sha(hook), 'inventorySha256': sha(files['SHA256SUMS']),
                   'uiInventorySha256': sha(files['UI.SHA256SUMS'])},
         'ports': {'loopback': 17831, 'mutualTLS': 17832, 'temporaryPairing': 17833},
-        'assets': {name: {'version': VERSION, 'bytes': len(raw), 'sha256': sha(raw), 'url': DOWNLOAD+name}
+        'assets': {name: {'version': VERSION if name == HA else MONITOR_VERSION, 'bytes': len(raw), 'sha256': sha(raw), 'url': DOWNLOAD+name}
                    for name, raw in assets.items()},
         'checksums': DOWNLOAD+'SHA256SUMS', 'manifest': DOWNLOAD+'release-manifest.json',
     }

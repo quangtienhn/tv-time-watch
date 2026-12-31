@@ -19,7 +19,7 @@
     message:"Đã đến giờ nghỉ. Hãy nhờ bố mẹ nhập mã để tiếp tục.", background:"mountains", show_remaining:true
   };
   let s = {...initial}, reads = 0, writes = 0, failure = 0, late, checks = 0;
-  let scans=0, sharedReads=0,configs=0,lastConfig;
+  let scans=0, sharedReads=0,configs=0,lastConfig,photoRequests=[],photoFailure=0;
   const demo = {
     user: {id:"preview", is_admin:true}, themes:{darkMode:false},
     async callApi(method, name, command) {
@@ -70,6 +70,17 @@
         session_remaining_seconds:Math.max(0,s.session_limit_seconds + s.extra_seconds - s.session_used_seconds),
         remaining_seconds:Math.max(0,s.daily_quota_seconds + s.extra_seconds - s.used_seconds_today)};
     }
+  };
+  demo.fetchWithAuth=async(url,options={})=>{
+    if(!url.endsWith("/wallpaper"))return {ok:true,json:async()=>demo.callApi(options.method||"GET",url.replace(/^\/api\//,""))};
+    const bytes=options.body?.size||0;
+    photoRequests.push({bytes,action:bytes?"upload":"remove",headers:options.headers});
+    if(photoFailure)return {ok:false,status:photoFailure,json:async()=>({error:"invalid"})};
+    if(options.headers?.["X-TV-Version"]!==String(s.version)||
+       options.headers?.["X-TV-Instance"]!==s.instance||options.headers?.["X-TV-Protocol"]!=="3")
+      return {ok:false,status:409,json:async()=>({error:"conflict"})};
+    s={...s,background:bytes?"custom":"mountains"};s.version++;
+    return {ok:true,json:async()=>({...s,ha_monitor:s.ha_monitor})};
   };
   function theme(dark) {
     document.body.classList.toggle("dark", dark);
@@ -428,15 +439,18 @@
       field("detail").textContent.includes("Monitor mất kết nối") && !field("save").disabled,
       "OFF xác nhận độc lập với Monitor offline; cấu hình pending vẫn sửa được");
     s={...initial};delete s.ha_tv;await panel.load(true);
-    check(field("status").textContent==="Chưa xác minh TV" && field("detail").textContent.includes("Quản lý đang bật") &&
+    check(field("status").textContent==="Đã kết nối Monitor" && field("connection").hidden &&
+      field("connection").dataset.state==="connected" && field("powerSource").textContent==="Nguồn TV: Chưa chọn cảm biến" &&
+      field("detail").textContent.includes("Quản lý đang bật") &&
       field("foregroundLabel").textContent.includes("lần cuối") && field("tracking").textContent.includes("Không khẳng định") &&
-      field("addCurrent").hidden,"Không có nguồn: enabled/foreground không được dùng để khẳng định TV ON/OFF");
+      field("addCurrent").hidden,"Monitor đã xác minh nhưng thiếu nguồn: badge kết nối riêng, không khẳng định TV ON/OFF");
     s={...s,enabled:false,ready:false,degraded:true,foreground:null,selectable:false,tracking:false};await panel.load();
-    check(field("status").textContent==="Chưa xác minh TV" && field("detail").textContent.includes("Quản lý đã tạm tắt") &&
-      field("foreground").textContent==="Chưa xác định","Disabled/degraded/no foreground vẫn unknown, không phải OFF");
+    check(field("status").textContent==="Đã kết nối Monitor" && field("status").dataset.mode==="warn" &&
+      field("detail").textContent.includes("Quản lý đã tạm tắt") &&
+      field("foreground").textContent==="Chưa xác định","Disabled/degraded/no foreground vẫn kết nối nhưng không phải OFF");
     s={...initial,ha_tv:{...initial.ha_tv,power:"off",evidence:"unverified",reason:"restored"}};await panel.load(true);
-    check(field("status").textContent==="Chưa xác minh TV" && field("addCurrent").hidden,
-      "OFF được restore hoặc không có bằng chứng hợp lệ không được coi là nguồn live");
+    check(field("status").textContent==="Đã kết nối Monitor" && field("powerSource").textContent.includes("Chưa rõ") && field("addCurrent").hidden,
+      "OFF được restore không được coi là nguồn live, nhưng Monitor đã xác minh vẫn hiện riêng");
     s={...initial,ha_tv:{...initial.ha_tv,power:"off"}};await panel.load(true);
     s={...initial,foreground:"org.example.new_player",selectable:true};await panel.load();
     check(field("status").textContent==="TV đang bật" && field("foreground").textContent==="org.example.new_player" &&
@@ -453,7 +467,7 @@
     for (const [name, state, badge, current] of [
       ["ON", {...initial}, "TV đang bật", true],
       ["OFF", {...initial,ha_tv:{...initial.ha_tv,power:"off"}}, "TV đã tắt", false],
-      ["Unknown", {...initial,ha_tv:{power:"unknown",source:null,updated_at:null,evidence:"unverified"}}, "Chưa xác minh TV", false],
+      ["Unknown", {...initial,ha_tv:{power:"unknown",source:null,updated_at:null,evidence:"unverified"}}, "Đã kết nối Monitor", false],
       ["Disconnected", {...initial,ha_cache:cached}, "Mất kết nối", false],
       ["OFF + disconnected", {...initial,ha_cache:cached,ha_tv:{...initial.ha_tv,power:"off"}}, "TV đã tắt", false],
       ["Management disabled", {...initial,enabled:false}, "TV đang bật", true],
@@ -486,7 +500,7 @@
     ]) {
       s={...initial,ha_tv:power?{...initial.ha_tv,power}:undefined,...extra};await panel.load(true);
       check(field("connection").dataset.state===connection &&
-        field("status").textContent===(power==="off"?"TV đã tắt":panel.offline?"Mất kết nối":power?"TV đang bật":"Chưa xác minh TV"),
+        field("status").textContent===(power==="off"?"TV đã tắt":panel.offline?"Mất kết nối":power?"TV đang bật":"Đã kết nối Monitor"),
         `${name}: badge connectivity độc lập với power, health và snapshot`);
       check((field("addCurrent").hidden || (power==="on" && connection==="connected")) &&
         (connection!=="unknown" || field("connectionAge").textContent.includes("Không dùng") || field("connectionAge").textContent.includes("Chưa có")),
@@ -497,6 +511,41 @@
       layoutChecks(false);layoutChecks(true);
     }
     s={...initial};await panel.load(true);
+    const png=async(width,height,color)=>{
+      const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
+      const g=canvas.getContext("2d");g.fillStyle=color;g.fillRect(0,0,width,height);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+      return new File([blob],"fixture.png",{type:"image/png"});
+    };
+    const choose=async file=>{
+      const transfer=new DataTransfer();transfer.items.add(file);
+      field("photo").files=transfer.files;
+      field("photo").dispatchEvent(new Event("change",{bubbles:true}));
+    };
+    photoRequests=[];field("uploadBox").open=true;
+    await choose(await png(24,12,"#c0392b"));
+    check(field("background").value==="custom" && !field("upload").disabled &&
+      field("note").textContent.includes("chưa gửi"),"Chọn tệp ảnh chỉ đánh dấu chờ gửi và chọn nền riêng");
+    await field("save").onclick();
+    check(photoRequests.length===1 && photoRequests[0].action==="upload" && photoRequests[0].bytes>0 &&
+      photoRequests[0].headers["X-TV-Action"]==="upload" && s.background==="custom" &&
+      panel.state.background==="custom" && !field("photo").files.length,
+      "Lưu cài đặt với tệp đã chọn gửi ảnh thật lên Monitor trước cấu hình còn lại");
+    await choose(await png(12,24,"#2471a3"));
+    await field("upload").onclick();
+    check(photoRequests.length===2 && photoRequests[1].action==="upload" && s.background==="custom" &&
+      panel.state.background==="custom","Dùng ảnh này thay ảnh riêng bằng tệp mới");
+    photoFailure=400;
+    await choose(await png(8,8,"#000000"));
+    await field("upload").onclick();
+    check(field("note").textContent.includes("không hợp lệ") && s.background==="custom" &&
+      panel.state.background==="custom","Ảnh bị Monitor từ chối giữ nguyên ảnh riêng đã xác nhận");
+    photoFailure=0;await panel.load(true);
+    check(panel.state.background==="custom" && !field("photo").files.length,
+      "Ảnh riêng đã xác nhận vẫn còn sau khi đọc lại từ TV");
+    window.confirm=()=>true;await field("removePhoto").onclick();window.confirm=ask;
+    check(photoRequests.at(-1).action==="remove" && s.background==="mountains" && panel.state.background==="mountains",
+      "Xóa ảnh riêng trở về nền Hoàng hôn đã xác nhận");
     const checked=s.ha_monitor.checked_at,snapshot=JSON.stringify(panel.state);
     panel.tick(panel.monitorReceivedAt+20001);
     check(field("connection").dataset.state==="unknown" && panel.state.ha_monitor.checked_at===checked &&
