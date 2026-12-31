@@ -1,3 +1,7 @@
+# TV Time Watch 1.3.7
+
+**1.3.7 chỉ cập nhật Home Assistant.** Giữ Monitor 1.3.5 và TV App 1.3.0. Có thể chọn media_player làm nguồn TV đã xác minh; app đang chạy chỉ được xác nhận khi app_id của media player khớp Monitor. File picker ảnh nền luôn chọn được để xem trước và gửi khi Monitor kết nối.
+
 # TV Time Watch 1.3.6
 
 **1.3.6 chỉ cập nhật Home Assistant.** Giữ Monitor 1.3.5 và TV App 1.3.0. Tổng quan tách badge kết nối Monitor khỏi nguồn TV đã cấu hình. Chọn tệp ảnh rồi bấm **Dùng ảnh này** hoặc **Lưu cài đặt** để gửi ảnh thật lên Monitor.

@@ -1,5 +1,9 @@
 # Nâng TV Time Watch và quay lui
 
+## 1.3.7 — Chỉ nâng HA từ 1.3.6
+
+Thay riêng thư mục `/config/custom_components/tv_time_watch/` bằng ZIP HA 1.3.7, giữ dữ liệu ghép và thay đổi đang chờ. Trong Configure có thể chọn media_player của đúng TV thay cho cảm biến nguồn; không cần nâng Monitor/App. Chọn tệp ảnh để xem preview, rồi gửi khi Monitor đang kết nối.
+
 ## 1.3.6 — Chỉ nâng HA từ 1.3.5
 
 Thay riêng thư mục `/config/custom_components/tv_time_watch/` bằng ZIP HA 1.3.6, giữ `/config/tv_time_watch/`, `.storage`, hồ sơ ghép và thay đổi đang chờ. Không cập nhật Monitor/App, không reset hoặc ghép lại. Sau khi khởi động lại Core, kiểm tra badge kết nối và nguồn TV riêng. Để đổi ảnh nền, chọn tệp rồi bấm **Dùng ảnh này** hoặc **Lưu cài đặt** trong lúc Monitor đang kết nối và không có thay đổi đang chờ.

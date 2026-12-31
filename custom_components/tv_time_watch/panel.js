@@ -67,6 +67,7 @@ const layout = `<style>
   .clock strong {overflow-wrap:anywhere}
   #uploadBox,.parent {border-top:1px solid var(--line);padding-top:14px}
   #photo {margin-block:8px}
+  #photoPreview {display:block;max-width:100%;max-height:160px;border-radius:10px;margin-block:8px}
   #notice,#scanError {color:var(--warning)}
   #pendingConfig>div {border-top:1px solid var(--line);padding-top:10px;margin-top:10px;display:grid;gap:8px}
   #pendingConfig button {font-size:13px;padding:7px}
@@ -245,7 +246,8 @@ const layout = `<style>
     </div>
     <details id="uploadBox"><summary>Ảnh nền riêng</summary>
       <p>Chọn tệp rồi bấm Dùng ảnh này hoặc Lưu cài đặt. Cần kết nối Monitor. JPG, PNG hoặc WebP tĩnh, tối đa 8 MiB. Xoay ảnh trước khi tải vì EXIF sẽ bị xóa.</p>
-      <label>Chọn ảnh<input id="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+      <label>Chọn ảnh<input id="photo" type="file" accept="image/jpeg,image/png,image/webp">
+      <img id="photoPreview" alt="Xem trước ảnh nền đã chọn" hidden></label>
       <div class="fields"><button id="upload">Dùng ảnh này</button><button id="removePhoto">Xóa ảnh riêng</button></div></details>
     <div class="group parent" role="group" aria-labelledby="parent">
       <h2 id="parent">${icon("M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3")}Mã PIN phụ huynh</h2>
@@ -267,9 +269,14 @@ const READ_TIMEOUT = 9000;
 const usable = s => !!(s?.version && s.lock_reason!=="recovery" && s.calendar);
 const appKnown = s => !!(s?.ready && s.foreground);
 // HA-only, explicitly configured evidence. Monitor readiness is NOT TV power.
-const tvPower = s => s?.ha_tv?.evidence==="configured_power_sensor" &&
-  /^binary_sensor\.[a-z0-9_]+$/.test(s.ha_tv.source || "") &&
+const tvPower = s => ["configured_power_sensor","configured_media_player"].includes(s?.ha_tv?.evidence) &&
+  /^(?:binary_sensor|media_player)\.[a-z0-9_]+$/.test(s.ha_tv.source || "") &&
   Number.isFinite(Date.parse(s.ha_tv.updated_at)) && ["on","off"].includes(s.ha_tv.power) ? s.ha_tv.power : "unknown";
+// A media_player proves power, not the foreground app. Its app_id must match Monitor.
+const mediaAppVerified = s => s?.ha_tv?.evidence==="configured_media_player" && tvPower(s)==="on" &&
+  !!s.foreground && !!s.ha_tv.app_id && s.ha_tv.app_id===s.foreground;
+const currentAppVerified = s => tvPower(s)==="on" && appKnown(s) &&
+  (s.ha_tv?.evidence!=="configured_media_player" || mediaAppVerified(s));
 const hex = bytes => Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, "0")).join("");
 
 // Immediate feedback only. The monitor also checks installed app metadata.
@@ -322,19 +329,32 @@ class TVTimeWatchPanel extends HTMLElement {
     $("duration").onchange=()=>{$("parent_free").textContent="Xem "+$("duration").selectedOptions[0].textContent;};
     $("parent_free").onclick=()=>this.send("parent_free",Number($("duration").value));
     $("stop_parent_free").onclick=()=>this.send("stop_parent_free");
-    $("background").oninput=()=>{
+    const backgroundChanged=()=>{
       if ($("background").value==="custom") $("uploadBox").open=true;
-      else $("photo").value="";
+      else this.clearPhoto();
     };
+    $("background").oninput=backgroundChanged;
+    $("background").onchange=backgroundChanged;
     $("photo").onchange=()=>{
-      if ($("photo").files.length) {
+      const file=$("photo").files[0];
+      if (file) {
         $("background").value="custom";
         this.editing=true;
+        this.revokePhotoPreview();
+        if (file.type.startsWith("image/")) {
+          this.photoPreviewUrl=URL.createObjectURL(file);
+          const preview=$("photoPreview");
+          preview.src=this.photoPreviewUrl;
+          preview.hidden=false;
+        }
         this.controls();
         this.note("Ảnh chưa gửi. Bấm Dùng ảnh này hoặc Lưu cài đặt.");
-      } else if ($("background").value==="custom" && this.state?.background!=="custom") {
-        $("background").value="mountains";
-        this.controls();
+      } else {
+        this.revokePhotoPreview();
+        if ($("background").value==="custom" && this.state?.background!=="custom") {
+          $("background").value="mountains";
+          this.controls();
+        }
       }
     };
     $("upload").onclick=async()=>{
@@ -441,6 +461,13 @@ class TVTimeWatchPanel extends HTMLElement {
     this.note("");
   }
   clearPin() { this.$("new").value = this.$("repeat").value = ""; }
+  revokePhotoPreview() {
+    if (this.photoPreviewUrl) URL.revokeObjectURL(this.photoPreviewUrl);
+    this.photoPreviewUrl=null;
+    const preview=this.$("photoPreview");
+    if (preview) { preview.removeAttribute("src"); preview.hidden=true; }
+  }
+  clearPhoto() { this.$("photo").value=""; this.revokePhotoPreview(); }
   clearState() {
     this.clearCatalog();
     this.state = null;
@@ -456,6 +483,7 @@ class TVTimeWatchPanel extends HTMLElement {
     this.$("connection").hidden=false;
     this.$("freePill").hidden=true;
     for (const el of this.shadowRoot.querySelectorAll("input,select")) el.value = "";
+    this.revokePhotoPreview();
     this.status("Đang kết nối…", "", "");
     this.meter("session"); this.meter("daily");
     this.controls();
@@ -469,12 +497,14 @@ class TVTimeWatchPanel extends HTMLElement {
     const s = this.state;
     const blocked = !usable(s) || s.protocol!==3 || this.stale || this.offline || this.writing || this.refreshing;
     for (const el of this.shadowRoot.querySelectorAll("main button,main input,main select")) el.disabled = !!blocked;
+    // Staging a file is harmless while offline/stale; sending still requires a live, writable state.
+    this.$("photo").disabled = !!(this.writing || this.refreshing);
     this.$("reload").disabled = !!(this.writing || this.refreshing);
     this.$("reload").setAttribute("aria-busy",String(!!this.refreshing));
     if (!blocked) {
       const full = this.draftApps.length >= 12;
       this.$("scan").disabled=this.scanning || !s.ready || tvPower(s)==="off" || s.capabilities?.appCatalog!==1;
-      this.$("addSave").disabled=full || this.editing || this.editingApps || s.locked || !appKnown(s) || tvPower(s)!=="on" || !!this.selection?.size;
+      this.$("addSave").disabled=full || this.editing || this.editingApps || s.locked || !currentAppVerified(s) || !!this.selection?.size;
       this.$("parent_free").disabled=!s.calendar || s.manual_lock;
       this.$("duration").disabled=!!s.parent_free;
       this.$("upload").disabled=!this.$("photo").files.length || !this.ha?.fetchWithAuth;
@@ -486,7 +516,7 @@ class TVTimeWatchPanel extends HTMLElement {
       }
       this.$("applyScan").disabled=!this.selection?.size;
       this.$("addApp").disabled = full || !s.apps;
-      this.$("addCurrent").disabled = full || !s.apps || !appKnown(s) || tvPower(s)!=="on";
+      this.$("addCurrent").disabled = full || !s.apps || !currentAppVerified(s);
       for (const b of this.$("detected").children) if (b.tagName === "BUTTON") b.disabled = full || !s.apps;
       this.$("saveApps").disabled = !this.editingApps || !s.apps || !s.ready;
       this.$("new_session").disabled = s.manual_lock || (s.daily_quota_seconds!==0 && !s.remaining_seconds);
@@ -513,7 +543,7 @@ class TVTimeWatchPanel extends HTMLElement {
       for(const b of this.$("pendingConfig").querySelectorAll("button"))b.disabled=this.offline;
     }
     this.$("detect").hidden=tvPower(s)==="off";
-    this.$("detect").textContent=tvPower(s)==="on" ? "Phát hiện ngay" : "Đọc lại Monitor";
+    this.$("detect").textContent=currentAppVerified(s) ? "Phát hiện ngay" : "Đọc lại Monitor";
   }
   newApp(id) {
     const title=this.catalog?.items.find(a=>a.id===id)?.title || (this.state.foreground===id && this.state.foreground_name);
@@ -564,7 +594,7 @@ class TVTimeWatchPanel extends HTMLElement {
         box.type="checkbox"; box.value=a.id;
         if (!a.selectable || !a.title) box.dataset.blocked="true";
         name.textContent=(a.title || "Chưa rõ tên")+(a.id===this.state.foreground ?
-          tvPower(this.state)==="on" ? " · Đang hiển thị" : " · Monitor ghi nhận" : "")+(box.dataset.blocked?" · Chưa xác minh":"");
+          currentAppVerified(this.state) ? " · Đang hiển thị" : " · Monitor ghi nhận" : "")+(box.dataset.blocked?" · Chưa xác minh":"");
         code.textContent=a.id; name.append(code);
         const symbol=document.createElement("b");symbol.setAttribute("aria-hidden","true");symbol.textContent=Array.from(a.title||"?")[0].toUpperCase();
         label.append(box,symbol,name); $("results").append(label);
@@ -628,7 +658,7 @@ class TVTimeWatchPanel extends HTMLElement {
     const current = s.apps.find(a => a.id === id);
     const title=current?.name || s.foreground_name || this.catalog?.items.find(a=>a.id===id)?.title;
     const power=tvPower(s), recorded=usable(s) && !!id;
-    const active=recorded && !this.offline && this.connectivity()==="connected" && appKnown(s) && power==="on";
+    const active=recorded && !this.offline && this.connectivity()==="connected" && currentAppVerified(s);
     $("foregroundLabel").textContent=active ? "Đang hiển thị trên TV" : recorded ? "Ứng dụng lần cuối ghi nhận" : "Ứng dụng Monitor ghi nhận";
     $("foreground").textContent=power==="off" ? "TV đang tắt — không có ứng dụng đang chạy" : recorded ? title || id : "Chưa xác định";
     $("foregroundId").textContent=power!=="off" && recorded && title && title!==id ? id : "";
@@ -636,7 +666,7 @@ class TVTimeWatchPanel extends HTMLElement {
     $("managed").textContent = !active ? "" : current ? (current.track?"Đang được quản lý":"Đã thêm · Đang tắt") :
       s.selectable && selectable(id) ? "Chưa quản lý" : "Không thể chọn màn hình này";
     $("tracking").textContent = power==="off" ? "Không coi app cũ là đang active; quota/usage của Monitor được giữ nguyên." :
-      this.offline ? "Lần cuối ghi nhận · Không phải trạng thái trực tiếp" : power==="unknown" ? "Chưa xác minh nguồn TV · Không khẳng định ứng dụng đang chạy" : !active ? "Chờ Monitor xác nhận ứng dụng" : s.tracking ? "Đang tính giờ" :
+      this.offline ? "Lần cuối ghi nhận · Không phải trạng thái trực tiếp" : power==="unknown" ? "Chưa xác minh nguồn TV · Không khẳng định ứng dụng đang chạy" : !active ? (s.ha_tv?.evidence==="configured_media_player" ? "TV đang bật · Chưa xác minh ứng dụng từ media player" : "Chờ Monitor xác nhận ứng dụng") : s.tracking ? "Đang tính giờ" :
       !s.enabled ? "Đã tạm tắt quản lý" : !current?.track ? "Không tính giờ" : s.locked ? "Đã khóa" : "Đang chờ xác nhận";
     $("addCurrent").hidden = !active || !s.selectable || !selectable(id) || this.draftApps.some(a => a.id === id);
     $("addSave").hidden=$("addCurrent").hidden || this.editingApps || this.editing || s.locked;
@@ -691,7 +721,8 @@ class TVTimeWatchPanel extends HTMLElement {
         (rest.blocked_by.length?" Chặn bởi: "+rest.blocked_by.map(k=>blockers[k]).join(", ")+".":"") :
         "Monitor cũ chưa có chẩn đoán rest. Cần cập nhật riêng Monitor để nhận bản sửa lifecycle; ZIP HA không tự sửa TV.";
     const power=tvPower(s),source=s.ha_tv?.source;
-    this.$("powerSource").textContent=power!=="unknown" ? `Nguồn TV: ${power==="on"?"Bật":"Tắt"} · ${source} · ${new Date(s.ha_tv.updated_at).toLocaleString("vi-VN")}` :
+    const mediaState=s.ha_tv?.evidence==="configured_media_player" && s.ha_tv.media_state ? ` · ${s.ha_tv.media_state}` : "";
+    this.$("powerSource").textContent=power!=="unknown" ? `Nguồn TV: ${power==="on"?"Bật":"Tắt"}${mediaState} · ${source} · ${new Date(s.ha_tv.updated_at).toLocaleString("vi-VN")}` :
       source ? `Nguồn TV: Chưa rõ · ${source}` : "Nguồn TV: Chưa chọn cảm biến";
     const policy=!s.enabled ? "Quản lý đã tạm tắt" : s.locked ? "Quản lý đang khóa" : "Quản lý đang bật";
     const reason={sleep:`Giờ ngủ đến ${s.sleep_end}`,session_limit:"Đã hết giờ của phiên",daily_quota:"Hết giờ hôm nay",manual:"Đang khóa thủ công"}[s.lock_reason];
@@ -773,7 +804,7 @@ class TVTimeWatchPanel extends HTMLElement {
     this.scanAge();
     $("legacy").hidden = !!s.apps;
     $("appEditor").hidden = !s.apps;
-    if (refresh) {$("appId").value = ""; $("photo").value="";}
+    if (refresh) {$("appId").value = ""; this.clearPhoto();}
     if (!s.apps) {
       this.draftApps = [];
       $("appList").replaceChildren();
@@ -979,7 +1010,7 @@ class TVTimeWatchPanel extends HTMLElement {
       if (s.protocol!==3 || s.instance!==instance || !(s.version>version)) throw Error("conflict");
       if (op==="wallpaper") {
         if(s.background!==(value?"custom":"mountains"))throw Error("wallpaper unconfirmed");
-        this.$("photo").value="";
+        this.clearPhoto();
       }
       if (op === "configure" && value.apps) this.editingApps = false;
       else if (op === "configure" && !Object.hasOwn(value, "enabled")) this.editing = false;

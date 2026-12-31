@@ -456,6 +456,35 @@
     check(field("status").textContent==="TV đang bật" && field("foreground").textContent==="org.example.new_player" &&
       field("foregroundLabel").textContent==="Đang hiển thị trên TV" && !field("addCurrent").hidden && !field("lastForeground").textContent,
       "OFF → ON cùng version vẫn bỏ badge OFF và lấy app mới do Monitor xác nhận");
+    const mediaState=(state,app_id=null)=>({...initial,ha_tv:{power:state==="off"?"off":["unavailable","unknown"].includes(state)?"unknown":"on",
+      source:"media_player.lg_webos_tv_65qned80sra_playing",updated_at:initial.ha_tv.updated_at,
+      evidence:["unavailable","unknown"].includes(state)?"unverified":"configured_media_player",
+      reason:["unavailable","unknown"].includes(state)?"unavailable":null,media_state:state,app_id,app_name:null}});
+    if(true){
+      s=mediaState("playing",initial.foreground);await panel.load(true);
+      check(field("status").textContent==="TV đang bật" && field("powerSource").textContent.includes("playing") &&
+        field("foregroundLabel").textContent==="Đang hiển thị trên TV" && !field("addCurrent").hidden,
+        "media_player playing với app_id khớp Monitor xác minh đúng ứng dụng đang chạy");
+      s=mediaState("playing");await panel.load(true);
+      check(field("status").textContent==="TV đang bật" && field("foregroundLabel").textContent.includes("lần cuối") &&
+        field("tracking").textContent.includes("Chưa xác minh ứng dụng từ media player") && field("addCurrent").hidden,
+        "media_player playing không có app_id không suy diễn foreground từ trạng thái on");
+      s=mediaState("paused",initial.foreground);await panel.load(true);
+      check(field("foregroundLabel").textContent==="Đang hiển thị trên TV" && !field("addCurrent").hidden,
+        "media_player paused với app_id khớp vẫn xác minh ứng dụng đang mở");
+      s=mediaState("idle");await panel.load(true);
+      check(field("status").textContent==="TV đang bật" && field("addCurrent").hidden,
+        "media_player idle chứng minh nguồn đang bật nhưng không chứng minh ứng dụng");
+      s=mediaState("on",initial.foreground);await panel.load(true);
+      check(field("foregroundLabel").textContent==="Đang hiển thị trên TV",
+        "media_player on với app_id khớp Monitor xác minh ứng dụng");
+      s=mediaState("off");await panel.load(true);
+      check(field("status").textContent==="TV đã tắt" && field("foreground").textContent.includes("TV đang tắt"),
+        "media_player off là nguồn tắt đã xác minh");
+      s=mediaState("unavailable");await panel.load(true);
+      check(field("status").textContent==="Đã kết nối Monitor" && field("powerSource").textContent.includes("Chưa rõ") &&
+        field("addCurrent").hidden,"media_player unavailable giữ nguồn chưa rõ dù Monitor đã kết nối");
+    }
     s={...initial,ha_cache:cached,ha_tv:{...initial.ha_tv,power:"off"}};await panel.load(true);
     panel.disconnected("fixture HA timeout");
     check(field("status").textContent==="Mất kết nối" && panel.state.ha_tv.power==="unknown" && field("addCurrent").hidden,
@@ -524,8 +553,9 @@
     };
     photoRequests=[];field("uploadBox").open=true;
     await choose(await png(24,12,"#c0392b"));
-    check(field("background").value==="custom" && !field("upload").disabled &&
-      field("note").textContent.includes("chưa gửi"),"Chọn tệp ảnh chỉ đánh dấu chờ gửi và chọn nền riêng");
+    check(field("background").value==="custom" && !field("upload").disabled && !field("photo").disabled &&
+      !field("photoPreview").hidden && field("photoPreview").src.startsWith("blob:") &&
+      field("note").textContent.includes("chưa gửi"),"Chọn tệp ảnh hiện preview, đánh dấu chờ gửi và chọn nền riêng");
     await field("save").onclick();
     check(photoRequests.length===1 && photoRequests[0].action==="upload" && photoRequests[0].bytes>0 &&
       photoRequests[0].headers["X-TV-Action"]==="upload" && s.background==="custom" &&
@@ -541,8 +571,8 @@
     check(field("note").textContent.includes("không hợp lệ") && s.background==="custom" &&
       panel.state.background==="custom","Ảnh bị Monitor từ chối giữ nguyên ảnh riêng đã xác nhận");
     photoFailure=0;await panel.load(true);
-    check(panel.state.background==="custom" && !field("photo").files.length,
-      "Ảnh riêng đã xác nhận vẫn còn sau khi đọc lại từ TV");
+    check(panel.state.background==="custom" && !field("photo").files.length && field("photoPreview").hidden,
+      "Ảnh riêng đã xác nhận vẫn còn sau khi đọc lại từ TV và preview tạm bị xóa");
     window.confirm=()=>true;await field("removePhoto").onclick();window.confirm=ask;
     check(photoRequests.at(-1).action==="remove" && s.background==="mountains" && panel.state.background==="mountains",
       "Xóa ảnh riêng trở về nền Hoàng hôn đã xác nhận");
