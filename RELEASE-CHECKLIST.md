@@ -1,3 +1,7 @@
+# TV Time Watch 1.3.7 · HA-only
+
+1.3.7 chỉ thay đổi ZIP HA; Monitor vẫn 1.3.5, App vẫn 1.3.0. Dùng bộ kiểm thử và builder bên dưới.
+
 # TV Time Watch 1.3.6 · Candidate HA-only
 
 1.3.6 chỉ thay đổi ZIP HA; Monitor vẫn 1.3.5, App vẫn 1.3.0. Chạy builder chính thức từ commit sạch theo mục Build bên dưới.

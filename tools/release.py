@@ -14,7 +14,7 @@ from archives import APP, SRC, TV, archive, as_json, check, ipk, read, sha, sums
 ROOT = Path(__file__).resolve().parents[1]
 DOMAIN = 'tv_time_watch'
 PREFIX = f'custom_components/{DOMAIN}/'
-VERSION = '1.3.6'
+VERSION = '1.3.7'
 TV_VERSION = '1.3.0'
 MONITOR_VERSION = '1.3.5'
 MONITOR = f'tv-time-watch-monitor-{MONITOR_VERSION}.tar.gz'
@@ -139,7 +139,7 @@ def build(commit):
     manifest = {
         'name': 'TV Time Watch', 'version': VERSION, 'tag': TAG, 'commit': commit,
         'repository': REPO, 'source': f'{REPO}/tree/{commit}', 'release': f'{REPO}/releases/tag/{TAG}',
-        'cleanInstallRequired': False, 'upgradeFrom': '1.3.5', 'rollback': REPO+'/releases/tag/v1.3.5',
+        'cleanInstallRequired': False, 'upgradeFrom': '1.3.6', 'rollback': REPO+'/releases/tag/v1.3.6',
         'upgradeGuide': f'{REPO}/blob/{commit}/UPDATE-INSTRUCTIONS.md', 'stateSchema': 2, 'protocol': 3,
         'realDeviceAcceptance': 'pending',
         'homeAssistant': {'version': VERSION, 'domain': DOMAIN, 'panel': '/tv-time-watch', 'minimumCore': '2026.10.0'},

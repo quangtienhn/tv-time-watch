@@ -1,5 +1,10 @@
 # TV Time Watch · Lịch sử phát hành
 
+## [1.3.7](RELEASE-NOTES.md) · Media player và chọn ảnh nền
+
+- Cho phép media_player làm nguồn TV đã xác minh, với app_id khớp Monitor mới xác nhận foreground.
+- Thêm preview ảnh nền và cho chọn tệp để staging ngay cả khi panel đang chờ đồng bộ; gửi ảnh vẫn qua kiểm tra kết nối/ACK hiện có.
+
 ## [1.3.6](RELEASE-NOTES.md) · Tổng quan và ảnh nền
 
 - Tách badge kết nối Monitor khỏi nguồn TV chưa cấu hình và rút gọn mô tả tổng quan.

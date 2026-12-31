@@ -157,6 +157,9 @@ class TVTimeWatchOptionsFlow(config_entries.OptionsFlow):
             vol.Required(CONF_POLL_INTERVAL, default=options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL)):
                 vol.All(vol.Coerce(int), vol.Range(min=MIN_POLL_INTERVAL, max=MAX_POLL_INTERVAL)),
             vol.Optional(CONF_POWER_ENTITY, description={"suggested_value": options.get(CONF_POWER_ENTITY)}):
-                selector.EntitySelector(selector.EntitySelectorConfig(domain="binary_sensor", device_class="power")),
+                selector.EntitySelector(selector.EntitySelectorConfig(filter=[
+                    selector.EntityWithDeviceFilterSelectorConfig(domain="binary_sensor", device_class="power"),
+                    selector.EntityWithDeviceFilterSelectorConfig(domain="media_player"),
+                ])),
             vol.Optional("clear_power_sensor", default=False): bool,
         }), errors=errors)

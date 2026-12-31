@@ -83,20 +83,20 @@ class Packages(unittest.TestCase):
 
     def test_distribution(self):
         self.assertEqual(self.assets, r.build(self.commit))
-        self.assertEqual(set(self.assets), {'tv-time-watch-1.3.6.zip', 'tv-time-watch-monitor-1.3.5.tar.gz',
+        self.assertEqual(set(self.assets), {'tv-time-watch-1.3.7.zip', 'tv-time-watch-monitor-1.3.5.tar.gz',
                                          '70-tv-time-watch.example', 'release-manifest.json', 'SHA256SUMS'})
         self.assertEqual(self.assets['SHA256SUMS'], sums({k:v for k,v in self.assets.items() if k!='SHA256SUMS'}))
         self.assertEqual(self.meta['commit'], self.commit)
-        self.assertEqual(self.meta['tag'], 'v1.3.6')
-        self.assertEqual(self.meta['version'], '1.3.6')
-        self.assertEqual(self.meta['homeAssistant']['version'], '1.3.6')
+        self.assertEqual(self.meta['tag'], 'v1.3.7')
+        self.assertEqual(self.meta['version'], '1.3.7')
+        self.assertEqual(self.meta['homeAssistant']['version'], '1.3.7')
         self.assertFalse(self.meta['cleanInstallRequired'])
-        self.assertEqual((self.meta['upgradeFrom'], self.meta['stateSchema'], self.meta['protocol']), ('1.3.5',2,3))
-        self.assertEqual(self.meta['rollback'], r.REPO+'/releases/tag/v1.3.5')
+        self.assertEqual((self.meta['upgradeFrom'], self.meta['stateSchema'], self.meta['protocol']), ('1.3.6',2,3))
+        self.assertEqual(self.meta['rollback'], r.REPO+'/releases/tag/v1.3.6')
         self.assertEqual(set(self.meta['assets']), self.assets.keys()-{'release-manifest.json','SHA256SUMS'})
         for name, info in self.meta['assets'].items():
             self.assertEqual(info, {'bytes':len(self.assets[name]), 'sha256':sha(self.assets[name]),
-                                    'url':r.DOWNLOAD+name, 'version':'1.3.6' if name==r.HA else '1.3.5'})
+                                    'url':r.DOWNLOAD+name, 'version':'1.3.7' if name==r.HA else '1.3.5'})
 
     def test_separate_component_build(self):
         with patch.object(r, 'webos_reference', side_effect=AssertionError('must not rebuild TV packages')):
@@ -159,7 +159,7 @@ class Packages(unittest.TestCase):
         for name, data in self.runtime.items():
             self.assertEqual(data, (ROOT/name).read_bytes())
         m = json.loads(self.runtime[r.PREFIX+'manifest.json'])
-        self.assertEqual([m['domain'],m['version'],m['name']], ['tv_time_watch','1.3.6','TV Time Watch'])
+        self.assertEqual([m['domain'],m['version'],m['name']], ['tv_time_watch','1.3.7','TV Time Watch'])
         self.assertEqual(m['codeowners'], ['@quangtienhn'])
         self.assertEqual(m['dependencies'], ['frontend','http','panel_custom','brands'])
         self.assertTrue(m['config_flow'] and m['single_config_entry'] and not m['requirements'])
@@ -255,7 +255,7 @@ class Packages(unittest.TestCase):
             path.parent.mkdir(parents=True,exist_ok=True)
             path.write_bytes(content)
         probe = ('from custom_components.tv_time_watch import config_flow, const, client; '
-                 'assert (const.DOMAIN, const.PANEL, const.VERSION)==("tv_time_watch","tv-time-watch","1.3.6"); '
+                 'assert (const.DOMAIN, const.PANEL, const.VERSION)==("tv_time_watch","tv-time-watch","1.3.7"); '
                  'assert const.PORT == 17832 and const.PAIR_PORT == 17833')
         env = {**os.environ,'PYTHONPATH':os.pathsep.join([str(lab),os.environ.get('PYTHONPATH','')])}
         subprocess.run([sys.executable,'-B','-c',probe],cwd=lab,check=True,env=env,timeout=90)
@@ -271,7 +271,7 @@ class Packages(unittest.TestCase):
                 path.parent.mkdir(parents=True,exist_ok=True)
                 path.write_bytes(content)
         probe = ('from custom_components.tv_time_watch import config_flow, const, client; '
-                   'assert (const.DOMAIN, const.PANEL, const.VERSION)==("tv_time_watch","tv-time-watch","1.3.6"); '
+                   'assert (const.DOMAIN, const.PANEL, const.VERSION)==("tv_time_watch","tv-time-watch","1.3.7"); '
                  'assert const.PORT == 17832 and const.PAIR_PORT == 17833')
         env = {**os.environ,'PYTHONPATH':os.pathsep.join([str(lab/'config'),os.environ.get('PYTHONPATH','')])}
         subprocess.run([sys.executable,'-B','-c',probe],cwd=lab/'config',check=True,env=env,timeout=90)

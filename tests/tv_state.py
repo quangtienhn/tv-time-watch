@@ -159,10 +159,37 @@ async def main():
                 rejected = await options({CONF_POWER_ENTITY: "binary_sensor.fixture_ping"})
                 check(rejected["errors"] == {CONF_POWER_ENTITY: "invalid_power_sensor"} and runtime.power_entity is None,
                       "options reject a connectivity sensor rather than treating lost network as OFF")
-                hass.states.async_set("media_player.fixture_tv", "off")
-                check(not valid_power_entity(hass, "media_player.fixture_tv")
-                      and power_observation(hass, "media_player.fixture_tv")["power"] == "unknown",
-                      "media_player OFF is not silently promoted to power evidence")
+                media = "media_player.lg_webos_tv_65qned80sra_playing"
+                hass.states.async_set(media, "off")
+                check(valid_power_entity(hass, media)
+                      and power_observation(hass, media)["power"] == "off"
+                      and power_observation(hass, media)["evidence"] == "configured_media_player",
+                      "explicit media_player OFF is verified power evidence, not a connectivity guess")
+                assert (await options({CONF_POWER_ENTITY: media}))["type"] == "create_entry"
+                media_off = await read(automatic=True)
+                check(media_off["ha_tv"]["power"] == "off" and media_off["ha_tv"]["media_state"] == "off"
+                      and entity("foreground").state == "unavailable",
+                      "selected media_player OFF hides current app without deleting the Monitor snapshot")
+                lab.state = snapshot()
+                await read()
+                for state_name, app_id, current in (
+                        ("playing", APP, True), ("playing", None, False),
+                        ("paused", APP, True), ("idle", None, False),
+                        ("on", APP, True), ("buffering", "org.other.player", False)):
+                    attrs = {"app_id": app_id} if app_id else {}
+                    hass.states.async_set(media, state_name, attrs)
+                    await hass.async_block_till_done()
+                    observed = await read(automatic=True)
+                    assert observed["ha_tv"]["power"] == "on" and observed["ha_tv"]["media_state"] == state_name \
+                        and observed["ha_tv"]["app_id"] == app_id \
+                        and entity("foreground").attributes["foreground_current"] is current, (state_name, app_id)
+                check(True, "media_player activity states prove power; only a matching app_id proves the current app")
+                for state_name, attrs in (("unavailable", {}), ("unknown", {}), ("off", {"restored": True})):
+                    hass.states.async_set(media, state_name, attrs)
+                    await hass.async_block_till_done()
+                    assert (await read(automatic=True))["ha_tv"]["power"] == "unknown"
+                check(True, "unavailable, unknown or restored media_player states remain unverified")
+                hass.states.async_set(media, "off")
                 hass.states.async_set(POWER, "on", {"device_class": "power"})
                 reads, deadline = lab.reads, runtime.timer.when()
                 assert (await options({CONF_POWER_ENTITY: POWER}))["type"] == "create_entry"
@@ -216,6 +243,7 @@ async def main():
                 forged = {"power": "off", "ha_tv": {"power": "off"}}
                 check(_status({**snapshot(), **forged}) == snapshot()
                       and not valid_changes({CONF_POWER_ENTITY: POWER})
+                      and not valid_changes({CONF_POWER_ENTITY: media})
                       and not valid_command({"op": "configure", "protocol": 3, "instance": "a"*24, "version": 7,
                                              "value": {CONF_POWER_ENTITY: POWER}}),
                       "HA power metadata is neither trusted from monitor payload nor queued/sent as configuration")

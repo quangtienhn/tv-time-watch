@@ -1,3 +1,12 @@
+# TV Time Watch 1.3.7 · Media player và chọn ảnh nền
+
+**Chỉ cập nhật HA.** Giữ Monitor 1.3.5 và TV App 1.3.0.
+
+- Options cho phép chọn `media_player` bên cạnh cảm biến nguồn. `on/idle/playing/paused/buffering` xác minh TV đang bật, `off` xác minh đã tắt; unavailable/unknown/restored vẫn chưa rõ. App đang chạy chỉ được xác nhận khi `app_id` của media player khớp foreground của Monitor.
+- Ảnh nền có preview sau khi chọn tệp. File picker không bị vô hiệu hóa chỉ vì panel đang offline/stale; việc gửi vẫn cần Monitor kết nối và không có thay đổi đang chờ.
+
+---
+
 # TV Time Watch 1.3.6 · Tổng quan và ảnh nền
 
 **Chỉ cập nhật HA.** Giữ Monitor 1.3.5 và TV App 1.3.0; không cần nâng TV.
