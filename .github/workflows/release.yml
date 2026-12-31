@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      RELEASE_VERSION: '1.3.5'
+      RELEASE_VERSION: '1.3.6'
     permissions:
       contents: write
     steps:
@@ -44,5 +44,5 @@ jobs:
           out="dist/$RELEASE_VERSION/$(git rev-parse HEAD)"
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
             --title "TV Time Watch $RELEASE_VERSION" --notes "$(sed '/^---$/,$d' RELEASE-NOTES.md)" \
-            "$out/tv-time-watch-$RELEASE_VERSION.zip" "$out/tv-time-watch-monitor-$RELEASE_VERSION.tar.gz" \
+            "$out/tv-time-watch-$RELEASE_VERSION.zip" "$out/tv-time-watch-monitor-1.3.5.tar.gz" \
             "$out/70-tv-time-watch.example" "$out/release-manifest.json" "$out/SHA256SUMS"

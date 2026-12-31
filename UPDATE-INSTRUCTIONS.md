@@ -1,5 +1,9 @@
 # Nâng TV Time Watch và quay lui
 
+## 1.3.6 — Chỉ nâng HA từ 1.3.5
+
+Thay riêng thư mục `/config/custom_components/tv_time_watch/` bằng ZIP HA 1.3.6, giữ `/config/tv_time_watch/`, `.storage`, hồ sơ ghép và thay đổi đang chờ. Không cập nhật Monitor/App, không reset hoặc ghép lại. Sau khi khởi động lại Core, kiểm tra badge kết nối và nguồn TV riêng. Để đổi ảnh nền, chọn tệp rồi bấm **Dùng ảnh này** hoặc **Lưu cài đặt** trong lúc Monitor đang kết nối và không có thay đổi đang chờ.
+
 ## 1.3.5 — HA và Monitor nâng riêng
 
 Đọc [hướng dẫn 1.3.5](REST-AND-CONNECTIVITY-1.3.5.md). **HA ZIP không cập nhật Monitor; cần Monitor 1.3.5 và hook khớp inventory để sửa rest.** App chính thức 1.3.0 không đổi; không cài lại IPK hoặc reset/ghép lại. Chưa có live validation; chỉ người dùng tự bảo trì sau review. Các bước HA-only 1.3.4 bên dưới giữ để tham khảo lịch sử.

@@ -1,3 +1,7 @@
+# TV Time Watch 1.3.6 · Candidate HA-only
+
+1.3.6 chỉ thay đổi ZIP HA; Monitor vẫn 1.3.5, App vẫn 1.3.0. Chạy builder chính thức từ commit sạch theo mục Build bên dưới.
+
 # TV Time Watch 1.3.5 · Tái tạo và xác minh hai component
 
 Full regression chạy hai Core 2026.10.4/2026.12.3: flow, tv_state, ha_runtime, polling, offline, pairing, package --check, candidate inventory; Node gồm rest.test.cjs, panel/UI/lock layout, static và Gitleaks. Không live validation. Builder chỉ chạy clean commit; giữ artifact cũ. `python -B tools/release.py`, `--verify`, `tests/package.py --ha-only` kiểm tra gói HA và Monitor riêng, không deploy.

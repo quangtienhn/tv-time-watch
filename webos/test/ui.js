@@ -92,7 +92,19 @@ async function run() {
   await fixture("online"); d.dispatchEvent(new Event("visibilitychange")); await wait("Reconnect",()=>$("badge").textContent==="Đang khóa");
   panel.hass={user:{id:"local-test",is_admin:true},themes:{darkMode:true},callApi:async(op,name,body)=>({...await fixture(op,body),
     ha_monitor:{state:"connected",reason:"validated_response",checked_at:new Date().toISOString(),age_ms:0,valid_for_ms:20000},
-    ha_tv:{power:"on",source:"binary_sensor.fixture_tv_power",updated_at:new Date().toISOString(),evidence:"configured_power_sensor",reason:null}})};
+    ha_tv:{power:"on",source:"binary_sensor.fixture_tv_power",updated_at:new Date().toISOString(),evidence:"configured_power_sensor",reason:null}}),
+    fetchWithAuth:async(url,options={})=>{
+      const augment=state=>({...state,
+        ha_monitor:{state:"connected",reason:"validated_response",checked_at:new Date().toISOString(),age_ms:0,valid_for_ms:20000},
+        ha_tv:{power:"on",source:"binary_sensor.fixture_tv_power",updated_at:new Date().toISOString(),evidence:"configured_power_sensor",reason:null}});
+      if(!url.endsWith("/wallpaper"))return {ok:true,json:async()=>augment(await fixture("GET"))};
+      const remove=!options.body?.size;
+      try {
+        const bytes=remove?[]:[...new Uint8Array(await options.body.arrayBuffer())];
+        const state=augment(await fixture("wallpaper",{bytes,remove}));
+        return {ok:true,json:async()=>state};
+      } catch { return {ok:false,status:400,json:async()=>({error:"invalid"})}; }
+    }};
   const field = id=>panel.shadowRoot.getElementById(id);
   await wait("HA status",()=>!panel.busy && field("status").textContent==="TV đang bật" && field("detail").textContent.includes("Quản lý đang khóa"));
   field("unlock").click(); await wait("HA unlock",()=>!panel.busy && field("status").textContent==="TV đang bật" && field("detail").textContent.includes("Quản lý đang bật"));
@@ -122,6 +134,40 @@ async function run() {
   action("Bắt đầu phiên mới"); await wait("Unsuccessful launch gives Home guidance",()=>$("admin").hidden && $("notice").textContent.includes("Nhấn Home"));
   const after=await fixture("GET");
   check("No retry and no quota refund",(await fixture("launches")).length===2 && after.used_seconds_today===121 && !after.session_used_seconds);
+  await panel.load();field("uploadBox").open=true;
+  const png=async(width,height,color)=>{
+    const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
+    const g=canvas.getContext("2d");g.fillStyle=color;g.fillRect(0,0,width,height);
+    return new File([await new Promise(r=>canvas.toBlob(r,"image/png"))],"fixture.png",{type:"image/png"});
+  };
+  const choose=async file=>{
+    const transfer=new DataTransfer();transfer.items.add(file);
+    field("photo").files=transfer.files;
+    field("photo").dispatchEvent(new Event("change",{bubbles:true}));
+  };
+  await choose(await png(24,12,"#c0392b"));
+  check("HA wallpaper staged by file choice",field("background").value==="custom" && !field("upload").disabled);
+  await field("save").onclick();
+  await wait("HA wallpaper saved",()=>!panel.busy && panel.state.background==="custom");
+  const firstPhoto=await fixture("GET");
+  check("HA wallpaper reaches Monitor",firstPhoto.background==="custom");
+  await wait("TV lock screen custom wallpaper",()=>$("landscape").style.backgroundImage.includes("/wallpaper?v="+firstPhoto.version));
+  await choose(await png(12,24,"#2471a3"));
+  await field("upload").onclick();
+  await wait("HA wallpaper replaced",()=>!panel.busy && panel.state.version>firstPhoto.version);
+  const secondPhoto=await fixture("GET");
+  check("Replacement wallpaper reaches Monitor",secondPhoto.background==="custom" && secondPhoto.version>firstPhoto.version);
+  await wait("TV lock screen replacement wallpaper",()=>$("landscape").style.backgroundImage.includes("/wallpaper?v="+secondPhoto.version));
+  await panel.load(true);
+  check("Custom wallpaper survives HA reload",panel.state.background==="custom");
+  await choose(new File(["bad"],"broken.png",{type:"image/png"}));
+  await field("upload").onclick();
+  check("Invalid wallpaper preserves confirmed image",field("note").textContent.includes("không hợp lệ") &&
+    (await fixture("GET")).version===secondPhoto.version && panel.state.background==="custom");
+  await panel.load(true);
+  window.confirm=()=>true;await field("removePhoto").onclick();window.confirm=ask;
+  await wait("HA wallpaper removed",()=>!panel.busy && panel.state.background==="mountains");
+  await wait("TV lock screen default wallpaper",()=>$("landscape").style.backgroundImage.includes("mountains.svg"));
   fits("1280×720 PIN");
   await panel.load();field("sleep").value="on";field("sleepStart").value="11:00";field("sleepEnd").value="18:00";field("save").click();
   await wait("Sleep lock and reopen time",()=>locked("GIỜ NGỦ ĐẾN 18:00"));

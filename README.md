@@ -1,4 +1,6 @@
-# TV Time Watch 1.3.5
+# TV Time Watch 1.3.6
+
+**1.3.6 chỉ cập nhật Home Assistant.** Giữ Monitor 1.3.5 và TV App 1.3.0. Tổng quan tách badge kết nối Monitor khỏi nguồn TV đã cấu hình. Chọn tệp ảnh rồi bấm **Dùng ảnh này** hoặc **Lưu cài đặt** để gửi ảnh thật lên Monitor.
 
 **Để nhận cả hai bản sửa, nâng tích hợp HA và Monitor trên TV.** Giữ App chính thức 1.3.0. Gói HA không cài Monitor hoặc thay đổi dữ liệu TV.
 

@@ -1,3 +1,15 @@
+# TV Time Watch 1.3.6 · Tổng quan và ảnh nền
+
+**Chỉ cập nhật HA.** Giữ Monitor 1.3.5 và TV App 1.3.0; không cần nâng TV.
+
+- Tổng quan hiển thị riêng kết nối Monitor, nguồn TV và quản lý. Khi Monitor đã xác minh, badge là **Đã kết nối Monitor** dù chưa chọn cảm biến nguồn; nguồn vẫn được ghi là chưa chọn/chưa rõ.
+- Mô tả tổng quan được rút gọn, giữ các cảnh báo vận hành quan trọng.
+- Nút **Lưu cài đặt** nay gửi tệp ảnh đã chọn lên Monitor trước khi lưu các cấu hình còn lại. **Dùng ảnh này** cũng gửi trực tiếp. Ảnh bị từ chối giữ nguyên ảnh đã xác nhận.
+
+Xem [kiểm thử](TEST-REPORT.md). Chưa triển khai production.
+
+---
+
 # TV Time Watch 1.3.5 · Kết nối và nghỉ giữa phiên
 
 **Cần nâng riêng HA và Monitor để nhận cả hai bản sửa.** Giữ App TV chính thức 1.3.0. Không có IPK mới.

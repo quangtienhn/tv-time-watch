@@ -267,6 +267,10 @@ async def exercise(bridge, tv_first):
                 saved = await bridge.send('image')
                 require(saved == {'format': 'image/'+kind.lower(), 'clean': True} and s['background']=='custom'
                         and await request() == s, kind+' stripped, corrupted and stale writes preserve last image')
+            require(await hass.config_entries.async_reload(entry.entry_id), 'reload while custom wallpaper is installed')
+            s = await request()
+            require(s['background']=='custom' and await bridge.send('image')==saved,
+                    'custom wallpaper survives HA reload on the Monitor')
             s = await photo(s, b'')
             require(s['background']=='mountains' and not await bridge.send('image'), 'remove custom image returns to default')
             selected = [*s['apps'],{'id':'org.example.player','name':'Phim gia đình','track':True}]
